@@ -66,12 +66,12 @@ function raw(x, z, biome, seed) {
   let h = 0.1 + smooth(0, 20, d) * 1.7 + smooth(18, 90, d) * Math.pow(fbm(x * 0.014 + seed, z * 0.014 + 3, 5), 1.6) * (biome === 'desert' ? 12 : 21);
   const road = smooth(12, 3, Math.abs(u)) * (z > TOWN.z ? 1 : 0); h = lerp(h, 0.1 + smooth(0, 20, d) * 1.7 + smooth(12, 62, d) * 1.6, road);
   h = lerp(3.4, h, smooth(TOWN.r * 1.12, TOWN.r * 2, Math.hypot(u, z - TOWN.z)));
-  h += smooth(168, 222, Math.max(Math.abs(u), -z) + (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 26) * smooth(6, 60, d) * (26 + fbm(x * 0.045 + 7, z * 0.045, 4) * 40); return h + (noise(x * 0.35, z * 0.35) - 0.5) * 0.2;
+  h += smooth(168, 222, Math.max(Math.abs(u), -z) + (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 26) * smooth(6, 60, d) * (26 + fbm(x * 0.045 + 7, z * 0.045, 4) * 40); h += (noise(x * 0.35, z * 0.35) - 0.5) * 0.2; return lerp(h, -7, smooth(206, 226, Math.max(Math.abs(u), -z))); // it is an island: cliffs, then the sea
 }
 /** Lays out one country's coast and returns its height function. */
 export function shape(l) { const seed = landIx(l.id) * 13.7 + 4; ph = landIx(l.id) * 1.37; H = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = raw(FX - S / 2 + i * C, j * C - S / 2, l.biome, seed); return high; }
 export function high(x, z) {
-  if (z > S / 2 - 2) return -7; const gx = clamp((x - FX + S / 2) / C, 0, N - 0.001), gz = clamp((z + S / 2) / C, 0, N - 0.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, w = N + 1, a = H[j * w + i], d = H[j * w + i + 1], b = H[(j + 1) * w + i], c = H[(j + 1) * w + i + 1];
+  if (z > S / 2 - 2 || z < 2 - S / 2 || Math.abs(x - FX) > S / 2 - 2) return -7; const gx = clamp((x - FX + S / 2) / C, 0, N - 0.001), gz = clamp((z + S / 2) / C, 0, N - 0.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, w = N + 1, a = H[j * w + i], d = H[j * w + i + 1], b = H[(j + 1) * w + i], c = H[(j + 1) * w + i + 1];
   return fx + fz <= 1 ? a + fx * (d - a) + fz * (b - a) : c + (1 - fx) * (b - c) + (1 - fz) * (d - c);
 }
 export const GRID = { S, N, C, h: () => H };

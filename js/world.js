@@ -158,14 +158,19 @@ export function buildSky(scene) {
 // Rolling swell. The same sum runs in the water shader, so ships sit on the waves you see
 const ROLL = [[0.1, 0.2, -1, 0.36], [0.18, -0.5, -1, 0.19], [0.32, 0.8, -0.9, 0.09]].map(([k, x, z, a]) => { const l = Math.hypot(x, z); return [k * x / l, k * z / l, a, Math.sqrt(9.81 * k)]; });
 export const sea = { amp: 1, ph: 0 };
-export function swell(x, z, t) { const u = x - 3000, off = z - (10 * Math.sin(u * 0.021 + sea.ph) + 7 * Math.sin(u * 0.049 + sea.ph * 2.3) - 2); let h = 0; for (const [kx, kz, a, w] of ROLL) h += a * Math.sin(kx * u + kz * z - w * t); return h * sea.amp * smooth(2, 70, off); }
+/** The home coast. East of this line is ocean: a bay that reaches in toward the east trail, then the whole east side. */
+export const shoreX = z => 452 + 560 * smooth(70, 640, Math.abs(z - 10)) + 14 * Math.sin(z * 0.021) + 8 * Math.sin(z * 0.047 + 2);
+/** About how many metres out to sea a point is. Below nothing is dry land. */
+export function offing(x, z) { if (x < 1900) return (x - shoreX(z)) * 0.72; const u = x - 3000; return Math.max(z - (10 * Math.sin(u * 0.021 + sea.ph) + 7 * Math.sin(u * 0.049 + sea.ph * 2.3) - 2), Math.abs(u) - 215, -z - 215); }
+export function swell(x, z, t) { const u = x - 3000, off = offing(x, z); let h = 0; for (const [kx, kz, a, w] of ROLL) h += a * Math.sin(kx * u + kz * z - w * t); return h * sea.amp * smooth(2, 70, off); }
 /** A sheet of water that is fine near the eye and coarse far away. It moves with the eye. */
 export function buildSea(scene, water) {
   const n = 150, g = new THREE.PlaneGeometry(2, 2, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, f = v => Math.sign(v) * (Math.abs(v) * 60 + Math.pow(Math.abs(v), 3.2) * 860); for (let i = 0; i < p.count; i++) { p.setX(i, f(p.getX(i))); p.setZ(i, f(p.getZ(i))); }
-  const m = new THREE.Mesh(g, water.material); m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+  const mat = new THREE.ShaderMaterial({ transparent: true, vertexShader: water.material.vertexShader, fragmentShader: water.material.fragmentShader, uniforms: { ...water.material.uniforms, uSea: { value: 1 } } }); // the same water, with the swell turned on
+  const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.visible = false; scene.add(m); return m;
 }
 const glf = v => v.toFixed(6);
-const SWELL_GLSL = `uniform float uAmp,uSea,uPh,uTime;float offing(vec2 p){return p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);}
+const SWELL_GLSL = `uniform float uAmp,uSea,uPh,uTime;float offing(vec2 p){if(p.x<-1100.)return(p.x+3000.-(452.+560.*smoothstep(70.,640.,abs(p.y-10.))+14.*sin(p.y*.021)+8.*sin(p.y*.047+2.)))*.72;return max(p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.),max(abs(p.x)-215.,-p.y-215.));}
 vec3 roll(vec2 p){vec3 r=vec3(0.);float q;${ROLL.map(([x, z, a, w]) => `q=${glf(x)}*p.x+${glf(z)}*p.y-${glf(w)}*uTime;r+=${glf(a)}*vec3(sin(q),${glf(x)}*cos(q),${glf(z)}*cos(q));`).join('')}return r*uAmp*smoothstep(2.,70.,offing(p));}`;
 
 export function buildWater(scene) {
@@ -174,11 +179,11 @@ export function buildWater(scene) {
     transparent: true, uniforms: { ...skyU, uEye: eye, uFog: { value: 0.006 }, uSea: { value: 0 }, uPh: { value: 0 }, uAmp: { value: 1 }, uBoat: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
     vertexShader: SWELL_GLSL + 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);if(uSea>.5)p.y+=roll(p.xz-vec2(3000.,0.)).x;w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
     fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uNight,uFog;uniform vec4 uBoat[10];${SWELL_GLSL}${NOISE_GLSL}${SKY_GLSL}
-    void main(){vec2 p=w.xz-vec2(uSea*3000.,0.);vec2 f=vec2(0.,uTime*.9);
+    void main(){float seaw=offing(w.xz-vec2(3000.,0.));if(uSea<.5?seaw>-5.:seaw<=-5.)discard;vec2 p=w.xz-vec2(uSea*3000.,0.);vec2 f=vec2(0.,uTime*.9);
     float a=vn(p*1.1+f),b=vn(p*2.3+f*1.4+4.),a2=vn(p*1.1+f+vec2(.25,0.)),b2=vn(p*2.3+f*1.4+4.+vec2(0.,.25));
     if(uSea>.5){float s1=vn(p*.16+f*.35),s2=vn(p*.16+f*.35+vec2(.12,0.)),s3=vn(p*.16+f*.35+vec2(0.,.12));a+=(s1-s2)*3.;b+=(s1-s3)*3.;}
     vec3 rl=uSea>.5?roll(p):vec3(0.);vec3 n=normalize(vec3((a-a2)*.9-rl.y*1.4,1.,(b-b2)*.9-rl.z*1.4));vec3 v=normalize(uEye-w);float fr=.08+.92*pow(1.-max(dot(n,v),0.),4.);
-    float rd=abs(w.x-(64.+14.*sin(w.z*.025)));if(uSea<.5&&max(abs(w.x),abs(w.z))>282.)rd=min(rd,6.);if(uSea>.5){float off=p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);rd=p.y>200.||abs(p.x)>226.?0.:11.-off*.45+sin(uTime*.7+p.x*.08)*.6;}
+    float rd=abs(w.x-(64.+14.*sin(w.z*.025)));if(uSea<.5&&max(abs(w.x),abs(w.z))>282.)rd=min(rd,6.);if(uSea>.5){float off=seaw;rd=off>200.?0.:11.-off*.45+sin(uTime*.7+p.x*.08)*.6;}
     float bank=smoothstep(4.5,10.5,rd+vn(p*.7)*1.4);
     vec3 deep=mix(vec3(.03,.13,.15),vec3(.11,.24,.2),bank)*(.35+.65*(1.-uNight));vec3 c=mix(deep,mix(uHor,uTop,.35),fr);
     vec3 r=reflect(-v,n);c+=uGlow*pow(max(dot(r,uSun),0.),140.)*2.5;

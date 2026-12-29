@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as W from './world.js';
 import { ART, SOLID, SOLID_FAR, LEAF, LEAF_FAR, nearU } from './art.js';
 import { MAT, GLOW } from './models.js';
-const { clamp, lerp, smooth, noise, fbm, riverX, rng } = W;
+const { clamp, lerp, smooth, noise, fbm, riverX, rng, shoreX } = W;
 
 export const LIM = 1290;            // as far as anybody can walk
 const EDGE = 282, OLD = 330;        // ground up to EDGE never changes; the old ground mesh reaches OLD
@@ -51,7 +51,11 @@ function natural(x, z) {
   }
   if (rd < 74 && az > EDGE) { const run = smooth(815, 790, az); if (outer > 0) h = lerp(h, 1.7 + rd * 0.02, smooth(70, 22, rd) * outer * run * 0.88); h = lerp(h, -0.95, smooth(15, 5.5, rd) * run); }
   if (az > 680 && az < 920) { const t = TARN[z < 0 ? 0 : 1], d = Math.hypot(x - t.x, z - t.z); if (d < 110) h = lerp(-1.2, h, smooth(t.r * 0.62, t.r * 1.25, d + (noise(x * 0.05, z * 0.05) - 0.5) * 24)); }
-  if (m > 1150) h += smooth(1215, 1425, m + (noise(x * 0.015, z * 0.015) - 0.5) * 60) * 150; // the end of the world is a wall of rock
+  const sea = x > 330 ? x - shoreX(z) : -999, wall = m > 1150 ? smooth(4, -110, sea) : 0;
+  if (sea > -120) { // beach, then a bed that falls away. Here and there the land stands up as a headland
+    const rough = smooth(0.52, 0.7, fbm(x * 0.011 + 31, z * 0.011 + 57, 3)) * smooth(60, 110, Math.abs(z - 10)), beach = sea < 0 ? 0.25 - sea * 0.045 : Math.max(-10, -sea * 0.075 - 0.05 + (noise(x * 0.05, z * 0.05) - 0.5) * smooth(10, 60, sea) * 2);
+    h = lerp(h, beach, smooth(-118 + rough * 100, -10 + rough * 12, sea)); }
+  if (wall) h += wall * smooth(1215, 1425, m + (noise(x * 0.015, z * 0.015) - 0.5) * 60) * 150; // the end of the world is a wall of rock
   return h;
 }
 
@@ -66,7 +70,7 @@ const SIZE = { ruin: 13, camp: 17, circle: 12, wreck: 12, village: 25, view: 9 }
 const tierOf = (x, z) => rim(x, z) < 620 ? 1 : rim(x, z) < 900 ? 2 : 3;
 /** Is this a spot you could level off and build on? */
 function fits(x, z, r) {
-  const m = rim(x, z); if (m < 400 + r || m > 1175 || Math.abs(x - riverX(z)) < 34 + r || (m < 720 && trailD(x, z) < r + 6)) return false; const h = natural(x, z); if (h < 2.2) return false;
+  const m = rim(x, z); if (m < 400 + r || m > 1175 || (x > 330 && x - shoreX(z) > -34 - r) || Math.abs(x - riverX(z)) < 34 + r || (m < 720 && trailD(x, z) < r + 6)) return false; const h = natural(x, z); if (h < 2.2) return false;
   for (let i = 0; i < 8; i++) { const a = i * 0.785, q = natural(x + Math.sin(a) * r * 1.3, z + Math.cos(a) * r * 1.3); if (q < 1.1 || Math.abs(q - h) > r * 0.5) return false; } return true;
 }
 const DOOR = ['cave', 'tomb', 'mine', 'ruin'], plans = new Map();
@@ -100,7 +104,7 @@ let lx = 999, lz = 999, lt = null;
 /** Height at a lattice point. gi and gj count 2 m steps from the middle of the valley. */
 function vh(gi, gj) {
   if (Math.abs(gi) * C <= EDGE && Math.abs(gj) * C <= EDGE) return W.heightAt(gi * C, gj * C);
-  const tx = Math.floor(gi / K), tz = Math.floor(gj / K); if (tx !== lx || tz !== lz) { lx = tx; lz = tz; lt = tileOf(tx, tz); } if (!lt) return 150;
+  const tx = Math.floor(gi / K), tz = Math.floor(gj / K); if (tx !== lx || tz !== lz) { lx = tx; lz = tz; lt = tileOf(tx, tz); } if (!lt) return gi * C > 1000 ? -10 : 150;
   const k = (gj - tz * K) * K + gi - tx * K, v = lt.h[k]; return v === v ? v : lt.h[k] = Math.fround(raw(gi * C, gj * C, lt.sites)); // rounded as the store rounds it, so the first answer is also every later one
 }
 /** Height of the ground out here, triangle for triangle. Works anywhere outside the valley, drawn or not. */

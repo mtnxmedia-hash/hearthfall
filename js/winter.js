@@ -56,7 +56,7 @@ export function winter(G, q) {
   }
   /** How fast somebody loses warmth here, a second. */
   function bite(h, i, w = warmth(h)) {
-    if (w.warm || w.safe) return 0; const n = G.night > 0.45, s = on(), wet = h.y < -0.15 && (s || (cave() && n)); const b = (n ? cave() ? 0.8 : s ? 0.5 : 0 : 0) + (s ? 1.1 : 0) + (wet ? 1.5 : 0); if (!b) return 0;
+    if (w.warm || w.safe) return 0; const n = G.night > 0.45, s = on(), wet = h.y < -0.15 && (s || (cave() && n)); const b = (n ? cave() ? 0.8 : s || q.lie?.() ? 0.5 : 0 : 0) + (s ? 1.1 : 0) + (wet ? 1.5 : 0); if (!b) return 0;
     return b * harsh() * (1 + 0.6 * clamp((w.d - 20) / 90, 0, 1)) * (1 - holds(i)) * (1 - (cave() ? q.stone().furs() : 0)) * (S.torch[i] > 0 && !wet ? 0.7 : 1);
   }
   function chill(dt) {
@@ -67,9 +67,9 @@ export function winter(G, q) {
   }
   /** The town fire in winter: it eats, it sinks, and then it goes out. */
   function hearth(dt) {
-    if (!on() || !(cave() ? G.dawn.lit : true)) { S.low = 0; S.out = 0; S.chill = Math.max(0, S.chill - dt * 3); return; }
-    if (S.out) { S.chill = Math.min(100, S.chill + dt * (1.1 - 0.7 * cover())); if (S.chill >= 100) { S.chill = 60; const v = G.units.filter(u => u.kind === 'villager' && !u.team && !u.dead && !(u.sick > 0)); if (v.length > 5) q.part(v[v.length - 1], 'Somebody has left to look for a warmer fire'); else q.say('Your people are very cold. Light the fire'); } return; }
-    S.chill = Math.max(0, S.chill - dt * 3); debt += eats() * dt; while (debt >= 1 && G.res.wood >= 1) { debt--; G.res.wood--; } if (G.res.wood >= 1) { S.low = 0; return; }
+    const lean = !on() && q.lie?.(); if ((!on() && !lean) || !(cave() ? G.dawn.lit : true)) { S.low = 0; S.out = 0; S.chill = Math.max(0, S.chill - dt * 3); return; }
+    if (S.out && lean) return; if (S.out) { S.chill = Math.min(100, S.chill + dt * (1.1 - 0.7 * cover())); if (S.chill >= 100) { S.chill = 60; const v = G.units.filter(u => u.kind === 'villager' && !u.team && !u.dead && !(u.sick > 0)); if (v.length > 5) q.part(v[v.length - 1], 'Somebody has left to look for a warmer fire'); else q.say('Your people are very cold. Light the fire'); } return; }
+    S.chill = Math.max(0, S.chill - dt * 3); const burn = lean ? q.lean() : eats(); if (!burn) { if (G.res.wood >= 1) S.low = 0; return; } debt += burn * dt; while (debt >= 1 && G.res.wood >= 1) { debt--; G.res.wood--; } if (G.res.wood >= 1) { S.low = 0; return; }
     debt = Math.min(debt, 1); if (!S.low) { q.say('There is no wood left for the fire. It is sinking'); q.snd('no'); } S.low += dt; if (S.low >= EMBERS) { S.low = EMBERS; S.out = 1; q.say(`The fire is out. Bring ${LIGHT} wood to it and press E`); q.snd('howl'); }
   }
   function season(dt) {

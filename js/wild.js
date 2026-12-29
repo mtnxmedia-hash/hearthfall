@@ -87,11 +87,17 @@ function plan(seed) {
     const [lo, hi] = [[430, 620], [630, 880], [890, 1150]][depth - 1], far = lo + r() * (hi - lo), side = (r() - 0.5) * 1.5 * far, w = WAY[reg], x = Math.round(w[0] ? w[0] * far : side), z = Math.round(w[1] ? w[1] * far : side);
     if (!fits(x, z, 14) || regionAt(x, z) !== reg || L.some(s => Math.hypot(s.x - x, s.z - z) < s.r * 2 + 46) || D.some(s => Math.hypot(s.x - x, s.z - z) < 180)) continue;
     D.push({ id: `d_${reg}_${depth}`, x, z, rot: Math.atan2(-x, -z), region: reg, depth, kind: DOOR[(q + depth) % 4], r: 14, h: Math.max(2.4, natural(x, z)) }); break; } });
-  const p = { L, D, all: [...L, ...D], by: new Map(L.map(s => [s.id, s])) }; plans.set(seed, p); if (plans.size > 3) plans.delete(plans.keys().next().value); return p;
+  const H = []; RN.forEach((reg, q) => { const r = rng(mix(seed, q, 9191)); for (let depth = 1; depth < 4; depth++) for (let i = 0; i < 2500; i++) { // people who live out here: a village, a town and a stronghold in each region
+    const [lo, hi] = [[450, 660], [660, 900], [880, 1130]][depth - 1], R = [27, 31, 38][depth - 1], far = lo + r() * (hi - lo), side = (r() - 0.5) * 1.6 * far, w = WAY[reg], x = Math.round(w[0] ? w[0] * far : side), z = Math.round(w[1] ? w[1] * far : side), slack = i > 1600 ? 0.72 : 1;
+    if (!fits(x, z, R * slack) || regionAt(x, z) !== reg || (x > 330 && x - shoreX(z) > -R * 2 - 12) || Math.abs(x - riverX(z)) < R * 2 + 22 || TARN.some(t => Math.hypot(t.x - x, t.z - z) < 110 + R * 2) || [...L, ...D].some(s => Math.hypot(s.x - x, s.z - z) < s.r * 2 + R * 2 * slack + 4) || H.some(s => Math.hypot(s.x - x, s.z - z) < 250)) continue;
+    const F = FIRST[reg]; let k = (r() * 120) | 0, n = F[k % 10] + LAST[(k / 10) | 0]; while (used.has(n)) { k = (k + 1) % 120; n = F[k % 10] + LAST[(k / 10) | 0]; } used.add(n); H.push({ id: `h_${reg}_${depth}`, kind: 'hold', n, x, z, r: R, rot: Math.atan2(-x, -z), region: reg, depth, h: Math.max(2.4, natural(x, z)) }); break; } });
+  const p = { L, D, H, all: [...L, ...D, ...H], by: new Map(L.map(s => [s.id, s])) }; plans.set(seed, p); if (plans.size > 3) plans.delete(plans.keys().next().value); return p;
 }
 /** Where dungeon doors stand: level ground 14 m across each way, sloping back into the land by 28 m, with no trees on it.
  *  rot turns a model so its +z side looks back toward the valley. depth 1 is near, 3 is far. There are up to 12, three in each region. */
 export function dungeonSites(seed) { return plan(seed).D.map(({ id, kind, x, z, rot, region, depth }) => ({ id, kind, x, z, rot, region, depth })); }
+/** Where people live out here: up to 12 places, three in each region. rot turns the gate toward the valley. */
+export const holdSites = seed => plan(seed).H;
 /** The landmarks of a world: {id, kind, n, x, z, r, rot, region, tier, chest}. */
 export const landmarks = seed => plan(seed).L;
 
@@ -136,6 +142,7 @@ function paint(gi, gj, x, z, y, s) {
   if (m < 700) path = Math.max(path, smooth(3.6, 1.2, trailD(x, z) + (noise(x * 0.5, z * 0.5) - 0.5) * 2) * smooth(700, 600, m) * 0.95);
   if (o > 0) { const [N, S, Wt, E] = region(x, z), v = (n - 0.5) * 1.2, S1 = S * o, W1 = Wt * o, E1 = E * o; snow = Math.max(snow * (1 - o * clamp(S1 + E1 * 0.7, 0, 1)), smooth(0.3, 0.62, N + v * 0.5) * o * smooth(1.35, 0.75, s) * smooth(-0.6, 0.5, y));
     lit = clamp(lit * (1 - S1 * 0.85 - E1 * 0.4) + W1 * (0.34 + v * 0.7), 0, 0.95); r *= 1 + S1 * 0.95 + W1 * 0.45; g *= 1 + S1 * 0.32 - W1 * 0.02 + E1 * 0.06; bl *= 1 - S1 * 0.42 - W1 * 0.32; }
+  if (m > 380) for (const q of plan(seedNow).H) { const dx = x - q.x, dz = z - q.z; if (Math.abs(dx) > q.r * 2.3 || Math.abs(dz) > q.r * 2.3) continue; const c = Math.cos(q.rot), w = Math.sin(q.rot), lx = dx * c - dz * w, lz = dx * w + dz * c, f = (noise(x * 0.4, z * 0.4) - 0.5) * 7, p = Math.max(smooth(q.r * 0.86, q.r * 0.5, Math.hypot(dx, dz) + f), lz > 0 ? smooth(4, 1.6, Math.abs(lx) + f * 0.25) * smooth(q.r * 2.2, q.r * 1.5, lz) : 0) * 0.93; path = Math.max(path, p); snow *= 1 - p * 0.92; }
   PT.path = path; PT.litter = lit * (1 - path); PT.rock = smooth(0.55, 0.95, s); PT.snow = snow; PT.r = r; PT.g = g; PT.b = bl; PT.o = o; return PT;
 }
 
@@ -201,7 +208,7 @@ export function wild(d) {
   const key8 = (x, z) => Math.floor(x / 8) * 1000 + Math.floor(z / 8), LEAVES = { west: [[2.9, 0.85, 0.35], [3.1, 1.45, 0.3], [2.4, 0.55, 0.3], [2.2, 1.3, 0.4]], south: [[1.7, 1.25, 0.5], [1.4, 1.2, 0.6]], north: [[1.5, 1.7, 2.3], [1.9, 2.1, 2.9]], east: [[0.9, 1.05, 0.85], [1.1, 1.15, 0.8]] };
   function* plant(T) {
     const L = [], r = rng(mix(seedNow, T.tx + 40, T.tz + 80, 99)), v = mix(T.tx, T.tz, 5) & 1, keep = T.sites, mid = regionAt(T.x + 55, T.z + 55);
-    const clear = (x, z, pad) => { const m = rim(x, z); if (m < EDGE + 3 || m > LIM + 20 || (m < 700 && trailD(x, z) < 3.4 + pad)) return false; if (Math.abs(z) > EDGE && Math.abs(z) < 815 && Math.abs(x - riverX(z)) < 13 + pad) return false; for (const s of keep) if (Math.hypot(x - s.x, z - s.z) < s.r + (s.depth ? 7 : 2) + pad) return false; for (const q of signs()) if (Math.hypot(x - q.x, z - q.z) < 3) return false; const h = W.heightAt(x, z); return h > 1.2 && h < 52 && slope(x, z) < 0.78; };
+    const clear = (x, z, pad) => { const m = rim(x, z); if (m < EDGE + 3 || m > LIM + 20 || (m < 700 && trailD(x, z) < 3.4 + pad)) return false; if (Math.abs(z) > EDGE && Math.abs(z) < 815 && Math.abs(x - riverX(z)) < 13 + pad) return false; for (const s of keep) if (Math.hypot(x - s.x, z - s.z) < s.r + (s.depth ? 7 : 2) + pad) return false; else if (s.kind === 'hold') { const dx = x - s.x, dz = z - s.z, c = Math.cos(s.rot), w = Math.sin(s.rot), lz = dx * w + dz * c; if (lz > 0 && lz < s.r * 2.3 + 6 && Math.abs(dx * c - dz * w) < 5.5 + pad) return false; } /* the road to a gate stays open */ for (const q of signs()) if (Math.hypot(x - q.x, z - q.z) < 3) return false; const h = W.heightAt(x, z); return h > 1.2 && h < 52 && slope(x, z) < 0.78; };
     const put = n => { L.push(n); }, metal = old, near = (x, z, g) => { for (const n of L) if (Math.hypot(n.x - x, n.z - z) < g) return true; return false; };
     for (let i = 0; i < 300; i++) {
       const x = T.x + r() * TILE, z = T.z + r() * TILE, a = r(), b = r(), s = r(), c = r(); if (i % 24 === 23) yield; const w = fbm(x * 0.022 + 5, z * 0.022 + 80, 3), o = outerAt(x, z), [N, So, We, Ea] = region(x, z), thick = smooth(0.4, 0.62, w), want = lerp(thick * 0.55 + 0.03, N * (thick * 0.55 + 0.05) + So * (thick * thick * 0.24 + 0.025) + We * (thick * 0.7 + 0.3) + Ea * (thick * 0.42 + 0.06), o);

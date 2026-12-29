@@ -22,15 +22,15 @@ export class Paths {
   /** True when a straight walk meets nothing solid. The last stretch forgives a building, so people can reach its side, but never a town wall. */
   clear(ax, az, bx, bz, team, slack = 0) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.45); for (let k = 1; k <= n; k++) { const left = d * (1 - k / n), x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; if (slack && left < 1.2) return true; if (!this.has(x, z)) continue; const i = this.at(x, z); if (!this.ok(i, team) && !(left < slack && this.cell[i] === 1)) return false; } return true; }
   /** Corner points from a to b, or null when there is no way through. */
-  find(ax, az, bx, bz, team) {
+  find(ax, az, bx, bz, team, raw) {
     const s = this.free(ax, az, team), e = this.free(bx, bz, team, ax, az); if (s < 0 || e < 0) return null; const ar = this.area(team); if (ar[s] !== ar[e]) return null; if (s === e) return [];
     const W = this.w, ex = e % W, ez = (e / W) | 0, run = ++this.run, heap = [], F = []; const H = i => { const dx = Math.abs(i % W - ex), dz = Math.abs(((i / W) | 0) - ez); return (Math.max(dx, dz) + 0.414 * Math.min(dx, dz)) * 1.15; };
     const push = (i, f) => { let k = heap.length; heap.push(i); F.push(f); while (k) { const p = (k - 1) >> 1; if (F[p] <= f) break; heap[k] = heap[p]; F[k] = F[p]; k = p; } heap[k] = i; F[k] = f; };
     const pop = () => { const t = heap[0], i = heap.pop(), f = F.pop(), n = heap.length; if (n) { let k = 0; for (; ;) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && F[c + 1] < F[c]) c++; if (F[c] >= f) break; heap[k] = heap[c]; F[k] = F[c]; k = c; } heap[k] = i; F[k] = f; } return t; };
     this.g[s] = 0; this.seen[s] = run; this.from[s] = -1; push(s, H(s)); let got = false;
     while (heap.length) { const i = pop(); if (this.shut[i] === run) continue; this.shut[i] = run; if (i === e) { got = true; break; } const x = i % W, z = (i / W) | 0; for (const [dx, dz, c] of DIRS) { const u = x + dx, v = z + dz; if (u < 0 || v < 0 || u >= W || v >= this.h) continue; const n = v * W + u; if (this.shut[n] === run || !this.ok(n, team)) continue; if (dx && dz && (!this.ok(z * W + u, team) || !this.ok(v * W + x, team))) continue; const g = this.g[i] + c; if (this.seen[n] === run && g >= this.g[n]) continue; this.seen[n] = run; this.g[n] = g; this.from[n] = i; push(n, g + H(n)); } }
-    if (!got) return null; const c = []; for (let i = e; i >= 0; i = this.from[i]) c.push([i % W + this.x0 + 0.5, ((i / W) | 0) + this.z0 + 0.5]); c.reverse();
-    const o = []; let k = 0; while (k < c.length - 1) { let j = Math.min(c.length - 1, k + 40); while (j > k + 1 && !this.clear(c[k][0], c[k][1], c[j][0], c[j][1], team)) j--; o.push(c[j]); k = j; } o.len = this.g[e]; return o;
+    if (!got) return null; const c = []; for (let i = e; i >= 0; i = this.from[i]) c.push([i % W + this.x0 + 0.5, ((i / W) | 0) + this.z0 + 0.5]); c.reverse(); if (raw) { const r = c.slice(); r.len = this.g[e]; return r; }
+    const o = []; let k = 0; while (k < c.length - 1) { let j = Math.min(c.length - 1, k + 40); while (j > k + 1) { const q = Math.hypot(c[j][0] - c[k][0], c[j][1] - c[k][1]) || 1, px = (c[j][1] - c[k][1]) / q * 0.32, pz = (c[k][0] - c[j][0]) / q * 0.32; if (this.clear(c[k][0] + px, c[k][1] + pz, c[j][0] + px, c[j][1] + pz, team) && this.clear(c[k][0] - px, c[k][1] - pz, c[j][0] - px, c[j][1] - pz, team)) break; j--; } o.push(c[j]); k = j; } o.len = this.g[e]; return o;
   }
 }
 /** Do two lines cross? Used so nobody can be shoved through a wall. */

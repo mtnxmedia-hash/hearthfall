@@ -148,6 +148,9 @@ export const LOOKS = {
   nataxe: v => { const n = nat(v); return { tunic: n.col, legs: 0x4a4642, hair: n.hair, skin: n.skin, helm: n.look === 1 ? undefined : 'kettle', style: n.look === 1 ? 'beard' : undefined, plate: 0x8b949c, cloak: n.col, weapon: n.look === 1 ? 'axe' : 'sword', shield: n.col, mail: 1 }; },
   ruler: v => { const n = nat(v); return { tunic: n.col, legs: 0x35302e, hair: n.hair, skin: n.skin, helm: 'crown', style: 'beard', plate: 0xb08a3c, cloak: n.col, weapon: 'greatsword' }; },
   envoy: v => { const n = nat(v); return { tunic: n.col, legs: 0x3a332c, hair: n.hair, skin: n.skin, style: v % 2 ? 'long' : 'short', cloak: 0x3a332c, scarf: n.col }; },
+  soul: v => ({ tunic: [0x6b4a5e, 0x4f6a5a, 0x8a6a3c, 0x5a5f7c, 0x7c4a38, 0x4a4f4a, 0x8c7a5a][(v >> 1) % 7], legs: [0x4a3b2c, 0x3a332c][(v >> 2) % 2], hair: [0x3a2618, 0x8a5a2c, 0x1d1613, 0xb58a4a, 0x7a2c1c, 0x9a948a][(v >> 1) % 6], skin: SKIN[(v * 3 + (v >> 3)) % 5], style: v % 2 ? ['short', 'beard', 'cap', 'beard'][(v >> 2) % 4] : ['long', 'bun', 'long'][(v >> 2) % 3], ...(v % 3 ? { cloak: [0x3a4a3c, 0x5a3a2c, 0x3c3f55, 0x6a5a40][(v >> 1) % 4] } : {}), ...(v % 5 === 1 ? { scarf: 0x9a6a2c } : {}) }),
+  kid: v => ({ ...LOOKS.soul(v), hair: [0x3a2618, 0x8a5a2c, 0x1d1613, 0xb58a4a, 0x7a2c1c][(v >> 1) % 5], style: v % 2 ? 'short' : ['long', 'bun'][(v >> 2) % 2] }),
+  warlord: v => { const s = LOOKS.soul(v); return { ...s, tunic: 0x3a2a28, legs: 0x2a2422, plate: 0x5a5450, cloak: [0x7a1f1a, 0x2a3a2c, 0x3a2a4a, 0x5a4a1c][(v >> 1) % 4], weapon: 'greatsword' }; },
   villager: v => ({ tunic: [0x7d8c4a, 0xa5633c, 0x5c7a8c, 0x9a7a3c, 0x8a4a52, 0x6a5a7c][v % 6], legs: 0x5a4632, hair: [0x3a2618, 0x8a5a2c, 0x1d1613, 0xb58a4a][v % 4], skin: SKIN[v % 5], style: ['short', 'long', 'cap', 'beard'][(v * 7 + (v >> 2)) % 4] }),
   maren: () => ({ tunic: 0x3f6552, legs: 0x3a332c, hair: 0xb9b4aa, skin: SKIN[0], style: 'bun', cloak: 0x2c4a3c }),
   osric: () => ({ tunic: 0x2c4f86, legs: 0x3a332c, hair: 0x7a746a, skin: SKIN[1], style: 'beard', plate: 0x8b949c, patch: 1, cloak: 0x243a5e }),
@@ -208,7 +211,7 @@ function personParts(kind, v) {
 }
 const looks = {};
 function detailed(kind, v) {
-  const key = kind + v % 60, L = { ...LOOKS[kind](v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler') L.full = 1;
+  const key = kind + v % 60, L = { ...LOOKS[kind](v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler' || kind === 'warlord') L.full = 1;
   const g = looks[key] ||= [lookGeo(L), lookGeo(L, true)], o = puppet(g[0], g[1], L.fat || 1), bow = L.weapon === 'bow', hold = k => { const m = new THREE.Mesh(toolGeo(k), SOLID); m.castShadow = true; m.rotation.set(k === 'bow' ? -Math.PI / 2 : 0.12, k === 'bow' ? 0 : Math.PI, 0); return m; };
   if (L.weapon) { o.wep = hold(L.weapon); (bow ? o.handL : o.handR).add(o.wep); o.wepR = !bow; } o.shield = L.shield ? 1 : L.towerShield ? 2 : 0; o.tool = hold('axe'); o.tool.visible = false; o.handR.add(o.tool); return o;
 }

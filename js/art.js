@@ -11,9 +11,9 @@ const breathe = () => new Promise(r => setTimeout(r));
 export async function loadArt(say) {
   try {
     info = await (await fetch('assets/textures.json')).json();
-    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 3, step = () => say(++done / all);
+    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 4, step = () => say(++done / all);
     const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1, 0, 0, -1, 0, N); // image up is +v
-    const models = ['life', 'build'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); Object.assign(raw, j); step(); });
+    const models = ['life', 'build', 'world'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); Object.assign(raw, j); step(); });
     const pics = info.flatMap((_, i) => [['c', alb], ['n', nor]].map(([s, to]) => pic(`assets/${String(i).padStart(2, '0')}_${s}.jpg`).then(im => ({ im, i, to }))));
     for (const p of pics) { const { im, i, to } = await p; g.drawImage(im, 0, 0, N, N); to.set(g.getImageData(0, 0, N, N).data, N * N * 4 * i); step(); await breathe(); }
     const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, N, N, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ART.touch ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };

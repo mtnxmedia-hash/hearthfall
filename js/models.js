@@ -110,9 +110,16 @@ export const MODELS = {
   fire(b) { campfire(b); },
   scaffold(b) { for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.05, 2.2, 0.05, 0x9a7448, { x: x * 0.5, y: 1.1, z: z * 0.5 }); for (const y of [0.7, 1.5]) for (const s of [-1, 1]) { b.box(1.1, 0.04, 0.04, 0x9a7448, { y, z: s * 0.5 }); b.box(0.04, 0.04, 1.1, 0x9a7448, { y, x: s * 0.5 }); } },
 };
+/** Plain stand-ins for the newer pieces, used only if the detailed art fails to load. */
+function SIMPLE(n) {
+  const c = [WOOD, WOOD, STONE, 0x6b6f74][+(/\d/.exec(n) || [1])[0]] ?? WOOD;
+  if (n.startsWith('wall')) { const L = +n.split('_')[1] * 1.05; return b => b.box(L, 4.4, 0.6, c, { y: 0.9 }); } if (n.startsWith('post')) return b => b.box(0.9, 5, 0.9, c, { y: 1.2 });
+  if (n.startsWith('gate')) return b => { for (const s of [-1, 1]) b.box(0.6, 6, 0.8, c, { x: s * 1.9, y: 1.8 }); b.box(4.4, 0.6, 0.8, c, { y: 4 }); }; if (n.startsWith('leaf')) return b => b.box(1.58, 3.7, 0.14, WOOD, { x: 0.79, y: 1.6 });
+  if (n.startsWith('tower')) return MODELS.tower; if (n.startsWith('keep')) return MODELS.keep; return b => { b.box(3.8, 2.6, 2.8, WOOD, { y: 1.5, z: -1.4 }); b.box(2, 0.15, 6, WOOD, { y: 0.75, z: 3.3 }); };
+}
 const cache = {};
 function solid(name, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo(name), SOLID); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); return m; }
-export function model(name, arg) { const k = name + (arg ?? ''); if (ART.ok && !cache[k] && geo('b_' + k)) { const g = cache[k] = new THREE.Group(); g.add(solid('b_' + k)); if (geo('g_' + k)) g.add(new THREE.Mesh(geo('g_' + k), GLOW)); } if (!cache[k]) { const b = new Builder(); MODELS[name](b, arg); cache[k] = b.group(); } return cache[k].clone(); }
+export function model(name, arg) { const k = name + (arg ?? ''); if (ART.ok && !cache[k] && geo('b_' + k)) { const g = cache[k] = new THREE.Group(); g.add(solid('b_' + k)); if (geo('g_' + k)) g.add(new THREE.Mesh(geo('g_' + k), GLOW)); } if (!cache[k]) { const b = new Builder(); (MODELS[name] || SIMPLE(name))(b, arg); cache[k] = b.group(); } return cache[k].clone(); }
 
 // ---- People ----
 const SKIN = [0xe0b18c, 0xc68d63, 0x8f5d3d, 0xf0c8a4, 0x6d452e];

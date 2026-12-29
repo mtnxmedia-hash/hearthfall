@@ -240,8 +240,8 @@ function bushGeo() {
   return b.geometry();
 }
 
-export const GAIN = { tree: 'wood', bush: 'food', stone: 'stone', gold: 'gold' };
-const AMOUNT = { tree: 36, bush: 70, stone: 160, gold: 140 }, RAD = { tree: 0.45, bush: 0.7, stone: 1.3, gold: 1.3 };
+export const GAIN = { tree: 'wood', bush: 'food', stone: 'stone', gold: 'gold', iron: 'iron' };
+const AMOUNT = { tree: 36, bush: 70, stone: 160, gold: 140, iron: 180 }, RAD = { tree: 0.45, bush: 0.7, stone: 1.3, gold: 1.3, iron: 1.3 };
 
 const POSE = new THREE.Matrix4(), PV = new THREE.Vector3(), PQ = new THREE.Quaternion(), PU = new THREE.Vector3(0, 1, 0), PS = new THREE.Vector3(), PC = new THREE.Color();
 export class Nodes {
@@ -266,16 +266,18 @@ export class Nodes {
       put('tree', kind + (r() < 0.5 ? 0 : 1), x, z, 0.85 + r() * 0.65);
     }
     let c = 0; for (let i = 0; i < 4000 && c < 74; i++) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!open(x, z, 2) || Math.hypot(x, z) < 48 || !far(x, z, 4)) continue; const k = r(); const t = k < 0.45 ? 'bush' : k < 0.78 ? 'stone' : 'gold'; put(t, t, x, z, 1); c++; }
+    // Iron came later, so it goes last: older saves count nodes by number
+    { const q = rng(555); c = 0; for (const [x, z] of [[-31, -30], [36, -27], [-44, 12], [33, 30], [-30, 38]]) if (far(x, z, 3.2)) { put('iron', 'iron', x, z, 1); c++; } for (let i = 0; i < 4000 && c < 22; i++) { const x = (q() - 0.5) * 330, z = (q() - 0.5) * 330; if (!open(x, z, 2) || Math.hypot(x, z) < 46 || !far(x, z, 4.5)) continue; put('iron', 'iron', x, z, 1); c++; } }
 
     if (ART.ok) return this.detailed(groups);
-    this.geos = { bush: bushGeo(), stone: rockGeo('stone'), gold: rockGeo('gold') };
+    this.geos = { bush: bushGeo(), stone: rockGeo('stone'), gold: rockGeo('gold') }; this.geos.iron = this.geos.stone;
     for (const k of ['pine', 'oak', 'birch', 'dead']) { this.geos[k + 0] = treeGeo(k, 11); this.geos[k + 1] = treeGeo(k, 58); }
     const mat = sway(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), '.0011', false);
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
     for (const k in groups) {
       const g = groups[k], geo = k.split('|')[0], still = !/pine|oak|birch|dead/.test(geo);
       const m = new THREE.InstancedMesh(this.geos[geo], still ? MAT : mat, g.length); m.castShadow = m.receiveShadow = true;
-      g.forEach((n, i) => { n.mesh = m; n.i = i; M.compose(new THREE.Vector3(n.x, n.y - 0.08, n.z), q.setFromAxisAngle(up, n.rot), new THREE.Vector3(n.s, n.s, n.s)); m.setMatrixAt(i, M); m.setColorAt(i, col.setRGB(n.tint, n.tint, n.tint * 0.95)); });
+      g.forEach((n, i) => { n.mesh = m; n.i = i; M.compose(new THREE.Vector3(n.x, n.y - 0.08, n.z), q.setFromAxisAngle(up, n.rot), new THREE.Vector3(n.s, n.s, n.s)); m.setMatrixAt(i, M); m.setColorAt(i, col.copy(this.shade(n))); });
       m.computeBoundingSphere(); scene.add(m);
     }
   }
@@ -283,14 +285,14 @@ export class Nodes {
   detailed(groups) {
     leafReady(); this.art = {}; const n = (a, b) => ({ wood: geo(a), leaf: b && geo(b) });
     for (const k of ['pine', 'oak', 'birch', 'dead']) for (const i of [0, 1]) this.art[k + i] = [n(`t_${k}${i}`, k !== 'dead' && `tl_${k}${i}`), n(`f_${k}${i}`, k !== 'dead' && `fl_${k}${i}`)];
-    this.art.stone = [n('n_stone'), n('nf_stone')]; this.art.gold = [n('n_gold'), n('nf_gold')]; this.art.bush = [n('n_bush', 'nl_bush'), n('nf_bush', 'nfl_bush')];
+    this.art.stone = [n('n_stone'), n('nf_stone')]; this.art.gold = [n('n_gold'), n('nf_gold')]; this.art.iron = this.art.stone; this.art.bush = [n('n_bush', 'nl_bush'), n('nf_bush', 'nfl_bush')];
     const count = {}, tree = g => /pine|oak|birch|dead/.test(g); for (const q of this.list) count[q.geo] = (count[q.geo] || 0) + 1; this.close = {}; this.dirty = true; this.spot = new THREE.Vector2(1e9, 0);
     const make = (g, m, k, far) => { const o = new THREE.InstancedMesh(g, m, k); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.castShadow = !far; o.receiveShadow = true; this.scene.add(o); return o; };
     for (const k in groups) { const g = groups[k], a = this.art[k.split('|')[0]][1], ms = [make(a.wood, SOLID_FAR, g.length, true)]; if (a.leaf) ms.push(make(a.leaf, LEAF_FAR, g.length, true)); g.forEach((q, i) => { q.far = ms; q.i = i; for (const m of ms) { m.setMatrixAt(i, this.pose(q)); m.setColorAt(i, this.shade(q)); } }); for (const m of ms) m.computeBoundingSphere(); }
     for (const k in count) { const a = this.art[k][0], c = Math.min(count[k], 400); this.close[k] = [make(a.wood, tree(k) ? SOLID_SWAY : SOLID, c), a.leaf && make(a.leaf, LEAF, c)].filter(Boolean); for (const m of this.close[k]) { m.count = 0; m.frustumCulled = false; } }
   }
   pose(n) { return POSE.compose(PV.set(n.x, n.y - 0.08, n.z), PQ.setFromAxisAngle(PU, n.rot), PS.setScalar(n.amount > 0 ? n.s : 0)); }
-  shade(n) { return PC.setRGB(n.tint, n.tint, n.tint * 0.95); }
+  shade(n) { return n.type === 'iron' ? PC.setRGB(n.tint * 0.78, n.tint * 0.42, n.tint * 0.3) : PC.setRGB(n.tint, n.tint, n.tint * 0.95); }
   follow() { // refill the close-up set when the eye has moved
     const e = eye.value; if (!this.dirty && Math.hypot(e.x - this.spot.x, e.z - this.spot.y) < 1.5) return; this.dirty = false; this.spot.set(e.x, e.z); const used = {}, R = nearU.value;
     for (const n of this.list) { if (n.amount <= 0 || Math.hypot(n.x - e.x, n.z - e.z) > R + 1.6) continue; const ms = this.close[n.geo], i = used[n.geo] || 0; if (i >= ms[0].instanceMatrix.count) continue; used[n.geo] = i + 1; this.pose(n); this.shade(n); for (const m of ms) { m.setMatrixAt(i, POSE); m.setColorAt(i, PC); } }

@@ -47,7 +47,11 @@ function rawHeight(x, z, old) {
   h += smooth(in0, in0 + 48, edge) * (34 + fbm(x * 0.045 + 7, z * 0.045, 4) * 46);
   const rd = Math.abs(x - riverX(z));
   h = lerp(h, -0.95, smooth(15, 5.5, rd) * smooth(wet + 18, wet, Math.abs(z)));
-  return h + (noise(x * 0.35, z * 0.35) - 0.5) * 0.22;
+  h += (noise(x * 0.35, z * 0.35) - 0.5) * 0.22;
+  if (!old) { // a gentle shore on the town side of the river. The water's edge itself stays where it was, so older docks still fit
+    const d = riverX(z) - x, on = smooth(-62, -46, z) * smooth(68, 52, z); if (on > 0 && d > 6 && d < 34) { const beach = 0.62 + Math.max(0, d - 9) * 0.045 + Math.max(0, d - 17) * 0.16, k = smooth(6, 9.5, d) * smooth(34, 22, d) * on; if (h > beach) h = lerp(h, beach, k); }
+  }
+  return h;
 }
 
 const H = new Float32Array((SEG + 1) * (SEG + 1));
@@ -247,7 +251,7 @@ export function buildGrass(scene) {
     f.computeBoundingSphere(); scene.add(f); chunks.push(f); f.userData = m.userData;
   }
   for (const m of chunks) m.full = m.count;
-  return p => { for (const m of chunks) { m.visible = Math.hypot(m.userData.x - p.x, m.userData.z - p.z) < 76; m.count = Math.ceil(m.full * ART.dense); } };
+  return p => { for (const m of chunks) { const d = Math.hypot(m.userData.x - p.x, m.userData.z - p.z), far = 46 + 30 * Math.min(1, ART.dense); m.visible = d < far; if (m.visible) m.count = Math.ceil(m.full * ART.dense * clamp(1.32 - d / 52, 0.16, 1)); } }; // thinner with distance, where single blades cannot be seen
 }
 
 function treeGeo(kind, seed) {
@@ -293,7 +297,7 @@ export class Nodes {
     const r = rng(2024), groups = {}, up = new THREE.Vector3(0, 1, 0);
     const put = (type, geo, x, z, s) => {
       const n = { id: this.list.length, type, geo, x, z, y: heightAt(x, z), s, rot: r() * 6.28, amount: AMOUNT[type], r: RAD[type] * (type === 'tree' ? s : 1), tint: 0.82 + r() * 0.34 };
-      this.list.push(n); (groups[geo + '|' + Math.floor(x / 62) + '|' + Math.floor(z / 62)] ||= []).push(n);
+      this.list.push(n); (groups[geo + '|' + Math.floor(x / 110) + '|' + Math.floor(z / 110)] ||= []).push(n);
       const k = this.key(x, z); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(n);
     };
     const far = (x, z, d) => { for (const n of this.near(x, z)) if (Math.hypot(n.x - x, n.z - z) < d) return false; return true; };

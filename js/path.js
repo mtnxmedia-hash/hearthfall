@@ -12,8 +12,8 @@ export class Paths {
   ok(i, team) { const c = this.cell[i]; return c === 0 || c === 10 + team; }
   /** Which connected area each cell belongs to, for one team. */
   area(team) {
-    if (this.areas[team]) return this.areas[team]; const a = new Int32Array(this.w * this.h), q = new Int32Array(this.w * this.h), W = this.w; let id = 0;
-    for (let s = 0; s < a.length; s++) { if (a[s] || !this.ok(s, team)) continue; let h = 0, t = 0; q[t++] = s; a[s] = ++id; while (h < t) { const i = q[h++], x = i % W; for (const n of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (n >= 0 && n < a.length && !a[n] && this.ok(n, team)) { a[n] = id; q[t++] = n; } } }
+    if (this.areas[team]) return this.areas[team]; const P = this.pool ||= {}, a = P[team] ||= new Int32Array(this.w * this.h), q = P.q ||= new Int32Array(this.w * this.h), W = this.w; a.fill(0); let id = 0;
+    for (let s = 0; s < a.length; s++) { if (a[s] || !this.ok(s, team)) continue; let h = 0, t = 0; q[t++] = s; a[s] = ++id; while (h < t) { const i = q[h++], x = i % W; const C = this.cell, k = 10 + team; let n = i - 1, c; if (x && !a[n] && ((c = C[n]) === 0 || c === k)) { a[n] = id; q[t++] = n; } n = i + 1; if (x < W - 1 && !a[n] && ((c = C[n]) === 0 || c === k)) { a[n] = id; q[t++] = n; } n = i - W; if (n >= 0 && !a[n] && ((c = C[n]) === 0 || c === k)) { a[n] = id; q[t++] = n; } n = i + W; if (n < a.length && !a[n] && ((c = C[n]) === 0 || c === k)) { a[n] = id; q[t++] = n; } } }
     return this.areas[team] = a;
   }
   /** The nearest open cell to a point, preferring the side the walker comes from. */

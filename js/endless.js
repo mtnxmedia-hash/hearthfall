@@ -125,7 +125,7 @@ export function endless(q) {
     // Anyone stranded on the way in is brought round by another road
     if (run.said && (run.look = (run.look || 0) - dt) <= 0) { run.look = 12; for (const u of q.units()) if (u.saga && !u.dead && !u.home && !u.calm) { const far = Math.hypot(u.x, u.z) > 34; if (far && u.was && dist(u, u.was) < 3) { if (++u.idle > 2) { const p = q.edge(); u.x = p.x + rand(-4, 4); u.z = p.z + rand(-4, 4); u.nav = u.target = null; u.idle = 0; } } else u.idle = 0; u.was = { x: u.x, z: u.z }; } }
     // The last few of a beaten raid lose heart, so no fight can drag on for ever
-    if (run.said && !run.waves.length && !run.boss && run.total - run.dead <= 3) { run.quiet = (run.quiet || 0) + dt; if (run.dead !== run.was) { run.was = run.dead; run.quiet = 0; } if (run.quiet > 100) { for (const u of q.units()) if (u.saga && !u.dead) { u.hp = 0; u.dead = 0.001; run.dead++; } q.say('The last of them lose heart and run'); } }
+    if (run.said && !run.waves.length && !run.boss && run.total - run.dead <= 3) { run.quiet = (run.quiet || 0) + dt; if (run.dead !== run.was) { run.was = run.dead; run.quiet = 0; } if (run.quiet > 45) { for (const u of q.units()) if (u.saga && !u.dead) { u.hp = 0; u.dead = 0.001; run.dead++; } q.say('The last of them lose heart and run'); } }
     for (const g of b.goal) { const H = q.heroes(); if (g.k === 'hold' && H.some(h => dist(h, g.at) < 11)) c.p += dt; if (g.k === 'search' && !run.found && H.some(h => dist(h, c.spot) < 3.4)) { run.found = 1; q.sound('done'); } if (g.k === 'escort' && (!run.who || run.who.dead)) return fail(); }
     if (c.left !== null) { c.left -= dt; if (c.left <= 0) { if (b.soft) return end(); return fail(); } } if (b.goal.every(g => { const [x, y] = check(g); return x >= y; })) end();
   }

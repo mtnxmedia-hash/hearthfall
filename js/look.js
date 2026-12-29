@@ -23,7 +23,7 @@ export async function makeLook(renderer, scene, cam, W) {
   });
   comp.addPass(new RenderPass(scene, cam)); comp.addPass(bloom); comp.addPass(new OutputPass()); comp.addPass(grade); const v = new THREE.Vector3(), f = new THREE.Vector3();
   return {
-    comp, bloom, fit() { const s = renderer.getSize(new THREE.Vector2()), p = renderer.getPixelRatio(); comp.setPixelRatio(p); comp.setSize(s.x, s.y); grade.uniforms.uPx.value.set(1 / (s.x * p), 1 / (s.y * p)); },
+    comp, bloom, samples(n) { if (ART.touch) n = 0; for (const t of [comp.renderTarget1, comp.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); } }, fit() { const s = renderer.getSize(new THREE.Vector2()), p = renderer.getPixelRatio(); comp.setPixelRatio(p); comp.setSize(s.x, s.y); grade.uniforms.uPx.value.set(1 / (s.x * p), 1 / (s.y * p)); },
     draw(day, q) {
       sky(day); if (q < 0.7) return renderer.render(scene, cam);
       v.copy(W.skyU.uSun.value); cam.getWorldDirection(f); const k = Math.max(0, f.dot(v)) * Math.max(0, 1 - Math.max(0, v.y - 0.1) * 1.3) * (v.y > -0.05 ? 1 : 0); v.multiplyScalar(500).add(cam.position).project(cam); grade.uniforms.uSun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, k * k); grade.uniforms.uTint.value.copy(W.skyU.uGlow.value); comp.render();

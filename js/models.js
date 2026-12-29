@@ -1,6 +1,6 @@
 // Every model in the game is built here from simple shapes and vertex colours.
 import * as THREE from 'three';
-import { ART, SOLID, geo, lookGeo, puppet } from './art.js';
+import { ART, SOLID, geo, lookGeo, puppet, dyed } from './art.js';
 
 export const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
 export const GLOW = new THREE.MeshStandardMaterial({ color: 0x3a3026, emissive: 0xffa040, emissiveIntensity: 0, roughness: 0.6 });
@@ -112,18 +112,42 @@ export const MODELS = {
 };
 /** Plain stand-ins for the newer pieces, used only if the detailed art fails to load. */
 function SIMPLE(n) {
+  if (n.endsWith('sail')) return b => { const w = n === 'shipsail' ? 6.6 : 7.4; b.box(w, 6, 0.06, 0xe6dcc4, { y: 7.4, z: 1.7 }); };
+  if (n.endsWith('ship')) return b => { const L = n === 'ship' ? 15 : 18, w = n === 'ship' ? 4.4 : 5; b.box(w, 0.1, L * 0.8, 0x7c5634, { y: 1.25 }); for (const s of [-1, 1]) b.box(0.2, 2.6, L * 0.8, WOOD, { x: s * w / 2, y: 0.8 }); for (const s of [-1, 1]) b.box(w, 2.6, 0.2, WOOD, { y: 0.8, z: s * L * 0.4 }); b.cyl(0.18, 0.26, 11, 8, DARK, { y: 6.4, z: 0.6 }); };
+  if (n.startsWith('hallx')) return b => { for (const s of [-1, 1]) { b.cyl(0.06, 0.08, 5, 6, DARK, { x: s * 5.4, y: 2.5, z: 3.6 }); b.box(1.5, 0.95, 0.04, BLUE, { x: s * 5.4 + 0.8, y: 4.4, z: 3.6 }); } };
+  if (MODELS[n.replace(/\d$/, '')] && !/^(wall|gate|keep|tower)/.test(n)) return MODELS[n.replace(/\d$/, '')];
   const c = [WOOD, WOOD, STONE, 0x6b6f74][+(/\d/.exec(n) || [1])[0]] ?? WOOD;
   if (n.startsWith('wall')) { const L = +n.split('_')[1] * 1.05; return b => b.box(L, 4.4, 0.6, c, { y: 0.9 }); } if (n.startsWith('post')) return b => b.box(0.9, 5, 0.9, c, { y: 1.2 });
   if (n.startsWith('gate')) return b => { for (const s of [-1, 1]) b.box(0.6, 6, 0.8, c, { x: s * 1.9, y: 1.8 }); b.box(4.4, 0.6, 0.8, c, { y: 4 }); }; if (n.startsWith('leaf')) return b => b.box(1.58, 3.7, 0.14, WOOD, { x: 0.79, y: 1.6 });
   if (n.startsWith('tower')) return MODELS.tower; if (n.startsWith('keep')) return MODELS.keep; return b => { b.box(3.8, 2.6, 2.8, WOOD, { y: 1.5, z: -1.4 }); b.box(2, 0.15, 6, WOOD, { y: 0.75, z: 3.3 }); };
 }
-const cache = {};
+const cache = {}, dyes = {};
+/** A model with its colour laid over it. */
+export function tinted(name, col) { const g = model(name), m = ART.ok ? dyes[col] ||= dyed(col) : null; if (m) g.traverse(o => { if (o.isMesh) o.material = m; }); return g; }
 function solid(name, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo(name), SOLID); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); return m; }
 export function model(name, arg) { const k = name + (arg ?? ''); if (ART.ok && !cache[k] && geo('b_' + k)) { const g = cache[k] = new THREE.Group(); g.add(solid('b_' + k)); if (geo('g_' + k)) g.add(new THREE.Mesh(geo('g_' + k), GLOW)); } if (!cache[k]) { const b = new Builder(); (MODELS[name] || SIMPLE(name))(b, arg); cache[k] = b.group(); } return cache[k].clone(); }
 
 // ---- People ----
 const SKIN = [0xe0b18c, 0xc68d63, 0x8f5d3d, 0xf0c8a4, 0x6d452e];
+const painted = new Map();
+/** Changes our blue cloth to another colour, and warms the stone when asked. Keeps one copy per colour. */
+export function recolour(g, col, warm) {
+  if (!ART.ok) return g; const c = new THREE.Color(col); g.traverse(o => {
+    if (!o.isMesh || !o.geometry.attributes.color || !o.geometry.attributes.aLay) return; const k = o.geometry.uuid + col + warm; let q = painted.get(k);
+    if (!q) { q = o.geometry.clone(); q.uuid = k; const a = q.attributes.color, s = a.array, n = a.itemSize, m = a.normalized ? 255 : 1; for (let i = 0; i < s.length; i += n) { const r = s[i], b = s[i + 2]; if (b > r * 2 && b > 0.12 * m) { const v = b * b; s[i] = Math.min(m, Math.sqrt(v * c.r * 2.2)); s[i + 1] = Math.min(m, Math.sqrt(v * c.g * 2.2)); s[i + 2] = Math.min(m, Math.sqrt(v * c.b * 2.2)); } else if (warm) { s[i] = Math.min(m, r * 1.12); s[i + 1] = Math.min(m, s[i + 1] * 1.03); s[i + 2] = b * 0.84; } } a.needsUpdate = true; painted.set(k, q); }
+    o.geometry = q;
+  }); return g;
+}
+// Soldiers of other countries. v counts countries in twos: which country, then which of two faces
+export const NATION = { list: [] };
+const FACES = { mali: [4, 2], egypt: [1, 2], persia: [1, 0], india: [2, 1], turks: [1, 0], mexica: [1, 2], inca: [1, 2], spain: [0, 1], portugal: [0, 1], rome: [0, 1], byzantium: [0, 1], mongols: [0, 1], china: [0, 3], japan: [0, 3] };
+const nat = v => { const l = NATION.list[(v >> 1) % Math.max(1, NATION.list.length)] || { id: '', col: RED, look: 0 }; return { col: l.col, look: l.look, skin: SKIN[(FACES[l.id] || [3, 0])[v % 2]], hair: l.look === 1 ? [0xb58a4a, 0x7a3a1c][v % 2] : FACES[l.id] ? 0x1d1613 : [0x8a5a2c, 0x3a2618][v % 2] }; };
 export const LOOKS = {
+  natfoot: v => { const n = nat(v); return { tunic: n.col, legs: 0x3a332c, hair: n.hair, skin: n.skin, ...(n.look === 1 ? { style: v % 2 ? 'beard' : 'long' } : { helm: n.look === 2 ? 'hood' : 'kettle' }), plate: 0x7a6248, weapon: n.look === 1 ? 'axe' : 'spear', shield: n.col }; },
+  natbow: v => { const n = nat(v); return { tunic: n.look === 1 ? 0x5a4a3a : n.col, legs: 0x4a3b2c, hair: n.hair, skin: n.skin, ...(n.look === 1 ? { style: 'beard' } : { helm: 'hood' }), scarf: n.col, weapon: 'bow' }; },
+  nataxe: v => { const n = nat(v); return { tunic: n.col, legs: 0x4a4642, hair: n.hair, skin: n.skin, helm: n.look === 1 ? undefined : 'kettle', style: n.look === 1 ? 'beard' : undefined, plate: 0x8b949c, cloak: n.col, weapon: n.look === 1 ? 'axe' : 'sword', shield: n.col, mail: 1 }; },
+  ruler: v => { const n = nat(v); return { tunic: n.col, legs: 0x35302e, hair: n.hair, skin: n.skin, helm: 'crown', style: 'beard', plate: 0xb08a3c, cloak: n.col, weapon: 'greatsword' }; },
+  envoy: v => { const n = nat(v); return { tunic: n.col, legs: 0x3a332c, hair: n.hair, skin: n.skin, style: v % 2 ? 'long' : 'short', cloak: 0x3a332c, scarf: n.col }; },
   villager: v => ({ tunic: [0x7d8c4a, 0xa5633c, 0x5c7a8c, 0x9a7a3c, 0x8a4a52, 0x6a5a7c][v % 6], legs: 0x5a4632, hair: [0x3a2618, 0x8a5a2c, 0x1d1613, 0xb58a4a][v % 4], skin: SKIN[v % 5], style: ['short', 'long', 'cap', 'beard'][(v * 7 + (v >> 2)) % 4] }),
   maren: () => ({ tunic: 0x3f6552, legs: 0x3a332c, hair: 0xb9b4aa, skin: SKIN[0], style: 'bun', cloak: 0x2c4a3c }),
   osric: () => ({ tunic: 0x2c4f86, legs: 0x3a332c, hair: 0x7a746a, skin: SKIN[1], style: 'beard', plate: 0x8b949c, patch: 1, cloak: 0x243a5e }),
@@ -155,7 +179,7 @@ export function weapon(b, k, o = {}) { // grip at the origin, blade along -z
 }
 const pcache = {};
 function personParts(kind, v) {
-  const key = kind + (kind === 'villager' ? v % 24 : v % 30); if (pcache[key]) return pcache[key];
+  const key = kind + (kind === 'villager' ? v % 24 : v % 60); if (pcache[key]) return pcache[key];
   const L = LOOKS[kind](v), f = L.fat || 1, b = new Builder();
   // torso: skirted tunic, belt, collar
   b.cyl(0.2 * f, 0.25 * f, 0.34, 9, L.tunic, { y: 1.27, sz: 0.68 }); b.cyl(0.24 * f, 0.2 * f, 0.22, 9, L.tunic, { y: 1.06, sz: 0.72 }); b.cyl(0.21 * f, 0.31 * f, 0.36, 9, L.tunic, { y: 0.84, sz: 0.78 });
@@ -184,7 +208,7 @@ function personParts(kind, v) {
 }
 const looks = {};
 function detailed(kind, v) {
-  const key = kind + v % 60, L = { ...LOOKS[kind](v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric') L.full = 1;
+  const key = kind + v % 60, L = { ...LOOKS[kind](v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler') L.full = 1;
   const g = looks[key] ||= [lookGeo(L), lookGeo(L, true)], o = puppet(g[0], g[1], L.fat || 1), bow = L.weapon === 'bow', hold = k => { const m = new THREE.Mesh(toolGeo(k), SOLID); m.castShadow = true; m.rotation.set(k === 'bow' ? -Math.PI / 2 : 0.12, k === 'bow' ? 0 : Math.PI, 0); return m; };
   if (L.weapon) { o.wep = hold(L.weapon); (bow ? o.handL : o.handR).add(o.wep); o.wepR = !bow; } o.shield = L.shield ? 1 : L.towerShield ? 2 : 0; o.tool = hold('axe'); o.tool.visible = false; o.handR.add(o.tool); return o;
 }

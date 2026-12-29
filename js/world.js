@@ -43,8 +43,12 @@ function rawHeight(x, z) {
 const H = new Float32Array((SEG + 1) * (SEG + 1));
 for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) H[j * (SEG + 1) + i] = rawHeight(i * CELL - SIZE / 2, j * CELL - SIZE / 2);
 
+let land = null;
+/** The shape of a foreign shore, far to the east. Null when nobody is abroad. */
+export const setLand = f => { land = f; };
 /** Height of the drawn ground (matches the mesh triangles exactly). */
 export function heightAt(x, z) {
+  if (x > 1500) return land ? land(x, z) : -7;
   const gx = clamp((x + SIZE / 2) / CELL, 0, SEG - 0.001), gz = clamp((z + SIZE / 2) / CELL, 0, SEG - 0.001);
   const i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, w = SEG + 1;
   const a = H[j * w + i], d = H[j * w + i + 1], b = H[(j + 1) * w + i], c = H[(j + 1) * w + i + 1];
@@ -126,13 +130,15 @@ export function buildSky(scene) {
 export function buildWater(scene) {
   const g = new THREE.PlaneGeometry(SIZE, SIZE, 1, 1); g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, uniforms: { ...skyU, uEye: eye, uFog: { value: 0.006 } },
+    transparent: true, uniforms: { ...skyU, uEye: eye, uFog: { value: 0.006 }, uSea: { value: 0 }, uPh: { value: 0 } },
     vertexShader: 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
-    fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uTime,uNight,uFog;${NOISE_GLSL}
-    void main(){vec2 p=w.xz;vec2 f=vec2(0.,uTime*.9);
+    fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uTime,uNight,uFog,uSea,uPh;${NOISE_GLSL}
+    void main(){vec2 p=w.xz-vec2(uSea*3000.,0.);vec2 f=vec2(0.,uTime*.9);
     float a=vn(p*1.1+f),b=vn(p*2.3+f*1.4+4.),a2=vn(p*1.1+f+vec2(.25,0.)),b2=vn(p*2.3+f*1.4+4.+vec2(0.,.25));
+    if(uSea>.5){float s1=vn(p*.16+f*.35),s2=vn(p*.16+f*.35+vec2(.12,0.)),s3=vn(p*.16+f*.35+vec2(0.,.12));a+=(s1-s2)*3.;b+=(s1-s3)*3.;}
     vec3 n=normalize(vec3((a-a2)*.9,1.,(b-b2)*.9));vec3 v=normalize(uEye-w);float fr=.08+.92*pow(1.-max(dot(n,v),0.),4.);
-    float rd=abs(w.x-(64.+14.*sin(w.z*.025)));float bank=smoothstep(4.5,10.5,rd+vn(p*.7)*1.4);
+    float rd=abs(w.x-(64.+14.*sin(w.z*.025)));if(uSea>.5){float off=p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);rd=p.y>200.||abs(p.x)>226.?0.:11.-off*.45+sin(uTime*.7+p.x*.08)*.6;}
+    float bank=smoothstep(4.5,10.5,rd+vn(p*.7)*1.4);
     vec3 deep=mix(vec3(.03,.13,.15),vec3(.11,.24,.2),bank)*(.35+.65*(1.-uNight));vec3 c=mix(deep,mix(uHor,uTop,.35),fr);
     vec3 r=reflect(-v,n);c+=uGlow*pow(max(dot(r,uSun),0.),140.)*2.5;
     float foam=smoothstep(.62,.85,vn(p*2.+f*1.1)*bank+bank*.25);c=mix(c,(uHor+.25)*(1.-uNight*.6),foam*.45);
@@ -159,7 +165,7 @@ function sway(mat, amount, fade) {
   return mat;
 }
 
-const open = (x, z, pad = 0) => {
+export const open = (x, z, pad = 0) => {
   if (Math.abs(x) > 184 || Math.abs(z) > 184) return false;
   if (Math.abs(x - riverX(z)) < 13 + pad) return false;
   if (z < 0 && z > -150 && Math.abs(x - roadX(z)) < 5 + pad) return false;
@@ -269,6 +275,10 @@ export class Nodes {
     // Iron came later, so it goes last: older saves count nodes by number
     { const q = rng(555); c = 0; for (const [x, z] of [[-31, -30], [36, -27], [-44, 12], [33, 30], [-30, 38]]) if (far(x, z, 3.2)) { put('iron', 'iron', x, z, 1); c++; } for (let i = 0; i < 4000 && c < 22; i++) { const x = (q() - 0.5) * 330, z = (q() - 0.5) * 330; if (!open(x, z, 2) || Math.hypot(x, z) < 46 || !far(x, z, 4.5)) continue; put('iron', 'iron', x, z, 1); c++; } }
 
+    // Empty places kept for finds: ore and berries that turn up somewhere new. Last in the list, so saves still count right
+    this.goal = {}; this.camp = 17; for (const n of this.list) this.goal[n.type] = (this.goal[n.type] || 0) + 1; this.base = this.list.length; const near5 = this.list.filter(n => n.type === 'iron').slice(0, 5); for (const n of this.list) n.start = n.id < this.camp || near5.includes(n);
+    for (const t of ['bush', 'stone', 'gold', 'iron']) for (let i = 0; i < this.goal[t]; i++) { const n = { id: this.list.length, type: t, geo: t, x: 0, z: -900, y: -50, s: 1, rot: r() * 6.28, amount: 0, r: RAD[t], tint: 0.82 + r() * 0.34, spare: true, hidden: false }; this.list.push(n); (groups[t + '|spare'] ||= []).push(n); }
+
     if (ART.ok) return this.detailed(groups);
     this.geos = { bush: bushGeo(), stone: rockGeo('stone'), gold: rockGeo('gold') }; this.geos.iron = this.geos.stone;
     for (const k of ['pine', 'oak', 'birch', 'dead']) { this.geos[k + 0] = treeGeo(k, 11); this.geos[k + 1] = treeGeo(k, 58); }
@@ -277,8 +287,8 @@ export class Nodes {
     for (const k in groups) {
       const g = groups[k], geo = k.split('|')[0], still = !/pine|oak|birch|dead/.test(geo);
       const m = new THREE.InstancedMesh(this.geos[geo], still ? MAT : mat, g.length); m.castShadow = m.receiveShadow = true;
-      g.forEach((n, i) => { n.mesh = m; n.i = i; M.compose(new THREE.Vector3(n.x, n.y - 0.08, n.z), q.setFromAxisAngle(up, n.rot), new THREE.Vector3(n.s, n.s, n.s)); m.setMatrixAt(i, M); m.setColorAt(i, col.copy(this.shade(n))); });
-      m.computeBoundingSphere(); scene.add(m);
+      g.forEach((n, i) => { n.mesh = m; n.i = i; M.compose(new THREE.Vector3(n.x, n.y - 0.08, n.z), q.setFromAxisAngle(up, n.rot), new THREE.Vector3(n.s, n.s, n.s).multiplyScalar(n.amount > 0 ? 1 : 0)); m.setMatrixAt(i, M); m.setColorAt(i, col.copy(this.shade(n))); });
+      m.computeBoundingSphere(); if (k.endsWith('spare')) m.frustumCulled = false; scene.add(m);
     }
   }
   /** Two versions of every plant and rock: full detail close by, a light one far away. */
@@ -288,7 +298,7 @@ export class Nodes {
     this.art.stone = [n('n_stone'), n('nf_stone')]; this.art.gold = [n('n_gold'), n('nf_gold')]; this.art.iron = this.art.stone; this.art.bush = [n('n_bush', 'nl_bush'), n('nf_bush', 'nfl_bush')];
     const count = {}, tree = g => /pine|oak|birch|dead/.test(g); for (const q of this.list) count[q.geo] = (count[q.geo] || 0) + 1; this.close = {}; this.dirty = true; this.spot = new THREE.Vector2(1e9, 0);
     const make = (g, m, k, far) => { const o = new THREE.InstancedMesh(g, m, k); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.castShadow = !far; o.receiveShadow = true; this.scene.add(o); return o; };
-    for (const k in groups) { const g = groups[k], a = this.art[k.split('|')[0]][1], ms = [make(a.wood, SOLID_FAR, g.length, true)]; if (a.leaf) ms.push(make(a.leaf, LEAF_FAR, g.length, true)); g.forEach((q, i) => { q.far = ms; q.i = i; for (const m of ms) { m.setMatrixAt(i, this.pose(q)); m.setColorAt(i, this.shade(q)); } }); for (const m of ms) m.computeBoundingSphere(); }
+    for (const k in groups) { const g = groups[k], a = this.art[k.split('|')[0]][1], ms = [make(a.wood, SOLID_FAR, g.length, true)]; if (a.leaf) ms.push(make(a.leaf, LEAF_FAR, g.length, true)); g.forEach((q, i) => { q.far = ms; q.i = i; for (const m of ms) { m.setMatrixAt(i, this.pose(q)); m.setColorAt(i, this.shade(q)); } }); for (const m of ms) { m.computeBoundingSphere(); if (k.endsWith('spare')) m.frustumCulled = false; } }
     for (const k in count) { const a = this.art[k][0], c = Math.min(count[k], 400); this.close[k] = [make(a.wood, tree(k) ? SOLID_SWAY : SOLID, c), a.leaf && make(a.leaf, LEAF, c)].filter(Boolean); for (const m of this.close[k]) { m.count = 0; m.frustumCulled = false; } }
   }
   pose(n) { return POSE.compose(PV.set(n.x, n.y - 0.08, n.z), PQ.setFromAxisAngle(PU, n.rot), PS.setScalar(n.amount > 0 ? n.s : 0)); }
@@ -300,7 +310,15 @@ export class Nodes {
   }
   key(x, z) { return Math.floor(x / 8) * 1000 + Math.floor(z / 8); }
   *near(x, z) { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const g = this.grid.get((cx + i) * 1000 + cz + j); if (g) for (const n of g) if (n.amount > 0) yield n; } }
-  nearest(type, x, z, max = 110) { let b = null, bd = max; for (const n of this.list) { if (n.type !== type || n.amount <= 0) continue; const d = Math.hypot(n.x - x, n.z - z) + (n.claims || 0) * 5; if (d < bd) { bd = d; b = n; } } return b; }
+  /** Puts a find somewhere new. */
+  place(n, x, z, amount = AMOUNT[n.type], hidden = false) {
+    if (n.amount > 0) this.remove(n, false); const o = this.grid.get(this.key(n.x, n.z)), i = o ? o.indexOf(n) : -1; if (i >= 0) o.splice(i, 1);
+    x = Math.round(x * 100) / 100; z = Math.round(z * 100) / 100; n.x = x; n.z = z; n.y = heightAt(x, z); n.hidden = hidden; const k = this.key(x, z); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(n); this.restore(n, amount);
+  }
+  /** Everything back to how the valley began, with no finds yet. */
+  reset() { for (const n of this.list) if (n.spare) { n.hidden = false; if (n.amount > 0) this.remove(n, false); } else this.restore(n); }
+  count(type) { let c = 0; for (const n of this.list) if (n.type === type && n.amount > 0) c++; return c; }
+  nearest(type, x, z, max = 160) { let b = null, bd = max; for (const n of this.list) { if (n.type !== type || n.amount <= 0 || n.hidden) continue; const d = Math.hypot(n.x - x, n.z - z) + (n.claims || 0) * 5; if (d < bd) { bd = d; b = n; } } return b; }
   take(n, k, dirx = 1, dirz = 0) { const g = Math.min(k, n.amount); n.amount -= g; if (n.amount <= 0) this.remove(n, true, dirx, dirz); return g; }
   remove(n, fx, dx = 1, dz = 0) {
     n.amount = 0;

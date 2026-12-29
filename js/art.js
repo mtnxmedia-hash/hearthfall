@@ -56,6 +56,8 @@ function solidMat({ sway, far } = {}) {
   };
   m.customProgramCacheKey = () => `solid${sway ? 1 : 0}${far ? 1 : 0}`; return m;
 }
+/** The same surface, dyed: sails and banners in a country's colour. */
+export const dyed = c => { const m = solidMat(); m.color.setHex(c); return m; };
 export const SOLID = solidMat(), SOLID_SWAY = solidMat({ sway: 1 }), SOLID_FAR = solidMat({ sway: 1, far: 1 });
 
 /** Leaves: photographed twigs on cards, lit from behind when the sun is low. */

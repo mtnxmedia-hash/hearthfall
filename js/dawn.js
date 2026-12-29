@@ -11,7 +11,7 @@ export const WAYS = { hunt: ['Hunters', 'Your side hits a tenth harder, for ever
 /** What each age costs, what may be built in it, and what each grade needs. */
 export const COST = [null, null, { food: 90, wood: 60, hide: 20 }, { food: 220, wood: 140, stone: 60, hide: 40 }];
 export const NEEDS = { hitch: 2, stable: 3, tent: 1, rack: 1, totem: 2, menhir: 3, farm: 3, wall: 3, gate: 3, pen: 3, tannery: 3 };
-export const WINTER = 200, FURS = [0, 0.45, 0.62, 0.75];
+export const WINTER = 360, FURS = [0, 0.15, 0.22, 0.3];
 
 export const CHAPTERS = [
   { title: 'The cold cave', text: 'Before there were kings, or iron, or walls, there were five people and a hole in a hill. This is where all of it starts.' },
@@ -35,7 +35,7 @@ export const STEPS = [
     end: [['una', 'Look at their faces. None of us has seen the others at night before.'], ['una', 'Stay near it when it is dark. Away from it the cold gets into you, and it does not ask first.']] },
   { ch: 0, title: 'What runs', hint: 'Press 3 for a throwing spear. Hold the mouse button, aim a little high, let go. Deer bolt when you come close.', start: g => g.setDay(0.3), obj: [{ label: 'Bring home hides', get: g => [g.hand.hide || 0, 20] }], at: g => g.deer.filter(d => !d.dead).sort((a, b) => Math.hypot(a.x - g.player.x, a.z - g.player.z) - Math.hypot(b.x - g.player.x, b.z - g.player.z))[0] || g.hall,
     end: [['una', 'Meat for four days, and the skin besides. We thank it, and then we use every part.']] },
-  { ch: 0, title: 'A second skin', hint: 'Press B and build a drying rack. The kin turn hides into furs on it, and furs keep the cold out.', start: g => g.gift({ wood: 10 }), obj: [{ label: 'Build a drying rack', get: g => [g.count('rack'), 1] }], at: g => g.sites()[0] || g.hall,
+  { ch: 0, title: 'A second skin', hint: 'Press B and build a drying rack. The kin make you a coat on it. Press E at the rack to make a hood, mitts and boots as well.', start: g => g.gift({ wood: 10 }), obj: [{ label: 'Build a drying rack', get: g => [g.count('rack'), 1] }], at: g => g.sites()[0] || g.hall,
     end: [['una', 'Put it round you. The deer was warm all winter in this. Now you will be.']] },
   { ch: 0, title: 'Eyes past the light', hint: 'Press 2 for your club. Wolves are bold in the dark, but near the fire they bite half as hard.', raid: true, start: g => { g.setDay(0.8); D(g).wolves(4, 1); }, obj: [{ label: 'Drive off the wolves', get: g => g.raidCount() }], at: g => g.nearFoe() || fire(),
     end: [['una', 'They were hungry, that is all. So were we, last week.'], ['kinyou', 'One of them just sat and watched the fire.'], ['una', 'Yes. I saw that one too.']] },
@@ -55,8 +55,8 @@ export const STEPS = [
   { ch: 2, title: 'What we dropped', hint: 'Build a farm, then press G and send people to gather food. They will work the field.', begin: [['una', 'Come and look. This is where we spilled the grass seed last summer.'], ['kinyou', 'It grew.'], ['una', 'It grew where we dropped it. Think about that until your head hurts. I did.']], obj: [{ label: 'Plant a field', get: g => [g.count('farm'), 1] }, { label: 'People gathering food', get: g => [g.units.filter(u => u.kind === 'villager' && u.job === 'food' && !u.dead).length, 2] }], at: g => g.sites()[0] || g.hall },
   { ch: 2, title: 'Stones for the sky', hint: 'Press B and raise a standing stone. Everybody has to pull.', obj: [{ label: 'Raise a standing stone', get: g => [g.count('menhir'), 1] }], at: g => g.sites()[0] || g.hall,
     end: [['kinyou', 'What does it do?'], ['una', 'It stays. We have never made a thing that stays.']] },
-  { ch: 2, title: 'Before the snow', hint: 'Winter is coming. Shelters make room for more people, and nothing grows in the snow, so fill your stores.', obj: [{ label: 'People in the village', get: g => [D(g).people(), 12] }, { label: 'Food put by', get: g => [Math.floor(g.res.food), 300] }], at: g => g.hall },
-  { ch: 2, title: 'The long winter', hint: 'Keep your stores above nothing until the thaw. Hunt if you must. Stay warm.', begin: [['una', 'There. The first flakes. Nobody goes far alone now.']], start: g => { D(g).snow ??= 0; }, obj: [{ label: 'Winter gone by', get: g => [Math.min(100, Math.floor((D(g).snow || 0) / WINTER * 100)), 100] }], at: fire,
+  { ch: 2, title: 'Before the snow', hint: 'Winter is coming. Shelters make room for more people, and nothing grows in the snow, so fill your stores. The fire eats wood until the thaw.', obj: [{ label: 'People in the village', get: g => [D(g).people(), 12] }, { label: 'Food put by', get: g => [Math.floor(g.res.food), 300] }, { label: 'Wood put by', get: g => [Math.floor(g.res.wood), 120] }], at: g => g.hall },
+  { ch: 2, title: 'The long winter', hint: 'Keep your stores above nothing until the thaw. Hunt if you must. Keep wood by for the fire, and press L to see what keeps you warm.', begin: [['una', 'There. The first flakes. Nobody goes far alone now.']], start: g => { D(g).snow ??= 0; }, obj: [{ label: 'Winter gone by', get: g => [Math.min(100, Math.floor((D(g).snow || 0) / WINTER * 100)), 100] }], at: fire,
     end: [['una', 'Listen. Water, running. That is the ice letting go.'], ['una', 'I have counted us again. All here. I ran out of fingers, and I was so glad to run out.'], ['una', 'They will ask you what kind of people we are. You had better have an answer.'],
       { choice: Object.entries(WAYS).map(([k, [n, t]]) => ({ text: `We are ${n.toLowerCase()}. (${t})`, flag: ['way', k], then: [['una', { hunt: 'Then teach the children to be quiet, and to be brave, in that order.', grow: 'Then we stay. Put your hand on the ground. That is ours now, and we are its.', trade: 'Then go and learn their names. A person whose name you know is hard to rob.' }[k]]] })) }] },
   { ch: 2, title: 'The first village', hint: 'Keep building for as long as you like. The Copper Age is the next chapter still to be made, and this world will carry on into it.', final: true, obj: [], at: g => g.hall },
@@ -113,25 +113,18 @@ export function dawn(g, q) {
     if (what === 'war') { g.dawn.tribes[i] = 'war'; g.dawn.war = i; q.snd('horn'); const m = live('kin', u => u.tr === i); for (const u of m) u.calm = false; const n2 = Math.round(6 * (1 + 0.5 * q.more())) - m.length; if (n2 > 0) ring(n2, 'kin', c.x, c.z, 7, p => ({ tr: i, v: 2 + i, home: { ...p } })); }
     return true;
   }
-  /** Cold creeps in at night and all winter, away from fire and shelter. */
-  function cold(dt) {
-    const hs = heroes(); hs.forEach((h, i) => {
-      if (h.hp <= 0) return; const warm = warmAt(h) || h.x < -4500, bite = (night() ? 0.8 : 0) + (winter() ? 0.7 : 0) + (h.y < -0.15 && (night() || winter()) ? 1.5 : 0), c = g.dawn.cold; c[i] = Math.max(0, Math.min(100, c[i] + dt * (warm ? 14 : bite ? -bite * (1 - FURS[best()]) : 5)));
-      if (c[i] < 30 && bite && !warm && !(g.t < (said['c' + i] || 0))) { said['c' + i] = g.t + 25; q.tell(h, 'You are getting cold. Find a fire'); } if (c[i] <= 0) q.freeze(h, dt * 2.5);
-    });
-  }
   function season(dt) {
-    if (!winter()) return; const d = g.dawn, was = d.snow; d.snow = Math.min(WINTER, d.snow + dt); meal += dt; if (meal > 4) { meal = 0; const need = Math.ceil(people() * 0.45); g.res.food = Math.max(0, g.res.food - need); }
+    if (!winter()) return; const d = g.dawn, was = d.snow; d.snow = Math.min(WINTER, d.snow + dt); meal += dt; if (meal > 4) { meal = 0; const need = Math.ceil(people() * 0.35); g.res.food = Math.max(0, g.res.food - need); }
     if (g.res.food < 1) { hungry += dt; if (hungry > 12) { hungry = 4; q.say('There is nothing left to eat. Hunt, or people will leave'); d.snow = Math.max(0, d.snow - 6); const v = live('villager'); if (v.length > 5 && Math.random() < 0.5) q.leave(v[v.length - 1]); } } else hungry = 0;
     for (const k of [0.3, 0.7]) if (was < WINTER * k && d.snow >= WINTER * k) helpers.wolves(d.n + 1); if (d.snow >= WINTER) { q.snd('done'); q.say('The snow is going'); }
   }
   function hands() { // free people see for themselves what is short
-    if (!g.auto.town || !g.dawn.lit || g.sites().length) return; const f = live('villager', u => !u.job && !u.own); if (f.length < 2 && !(f.length && g.dawn.n > 1)) return; const N = { food: 1, wood: 1.1, stone: 0.5 }, k = Object.keys(N).filter(j => j !== 'stone' || q.known('stone')).sort((a, b) => (g.res[a] / N[a] + 60 * q.jobs(a)) - (g.res[b] / N[b] + 60 * q.jobs(b)))[0]; q.setJob(f[0], k);
+    if (!g.auto.town || !g.dawn.lit || g.sites().length) return; const f = live('villager', u => !u.job && !u.own); if (f.length < 2 && !(f.length && g.dawn.n > 1)) return; const N = { food: 1, wood: q.short() ? 4 : 1.1, stone: 0.5 }, k = Object.keys(N).filter(j => j !== 'stone' || q.known('stone')).sort((a, b) => (g.res[a] / N[a] + 60 * q.jobs(a)) - (g.res[b] / N[b] + 60 * q.jobs(b)))[0]; q.setJob(f[0], k);
   }
   return {
     bind, warmAt, winter, night, people, chief, flag, furs: () => FURS[best()],
     tick(dt) {
-      if (!g.dawn) return; cold(dt); season(dt); if ((t -= dt) > 0) return; t = 1; camps(); hands(); const s = STEPS[g.step], d = g.dawn; if (s.title === 'The one that sleeps') helpers.bear(); if (s.title === 'The great beast') helpers.mammoth(); if (s.title === 'The one that watched' && !live('wolf').length) helpers.den();
+      if (!g.dawn) return; season(dt); if ((t -= dt) > 0) return; t = 1; camps(); hands(); const s = STEPS[g.step], d = g.dawn; if (s.title === 'The one that sleeps') helpers.bear(); if (s.title === 'The great beast') helpers.mammoth(); if (s.title === 'The one that watched' && !live('wolf').length) helpers.den();
       const dusk = g.day > 0.8 && g.day < 0.84; if (dusk && !d.dusk && d.n > 1 && !s.raid && g.step > 7) { d.night++; const far = heroes().every(h => Math.hypot(h.x, h.z) > 90); if (!far) { if (d.n > 2 && d.night % 2) { const n = Math.round((2 + Math.min(4, d.night / 3)) * (1 + q.more())); q.snd('horn'); q.say('Strangers with spears, from the north'); ring(n, 'kin', rand(-20, 20), -70, 4, () => ({ v: 4 })); } else if (d.night % 3 === 1) helpers.wolves(2 + Math.min(4, d.night >> 1)); else q.menace(); } } if (dusk !== !!d.dusk) Object.defineProperty(d, 'dusk', { value: dusk, enumerable: false, configurable: true, writable: true });
     },
     /** How the beasts think. Wolves hunt people, a bear guards its ground, a mammoth only wants to be left alone. */

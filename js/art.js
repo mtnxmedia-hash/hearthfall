@@ -14,7 +14,7 @@ export async function loadArt(say) {
     info = await (await fetch('assets/textures.json')).json();
     const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 7, step = () => say(++done / all);
     const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1, 0, 0, -1, 0, N); // image up is +v
-    const models = ['life', 'build', 'world', 'boats', 'powder', 'wild', 'caves', 'cattle', 'dungeon', 'family', 'mounts'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
+    const models = ['life', 'build', 'world', 'boats', 'powder', 'wild', 'caves', 'cattle', 'dungeon', 'family', 'mounts', 'winter'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
     const pics = info.flatMap((_, i) => [['c', alb], ['n', nor]].map(([s, to]) => pic(`assets/${String(i).padStart(2, '0')}_${s}.jpg`).then(im => ({ im, i, to }))));
     for (const p of pics) { const { im, i, to } = await p; g.drawImage(im, 0, 0, N, N); to.set(g.getImageData(0, 0, N, N).data, N * N * 4 * i); if (to === nor) heights(nor, N, info, i); step(); await breathe(); }
     const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, N, N, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ART.touch ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
@@ -103,18 +103,21 @@ export function groundMat() {
 
 // ---- People: parts from Blender, coloured and merged per look, then moved by a small skeleton ----
 const PARTS = L => {
-  const p = ['face', 'legs', 'hands', ...(L.bare ? ['bare', 'barearms'] : ['tunic', L.fur ? 'barearms' : 'sleeves'])];
+  const w = L.wear || {}, coat = w.coat && !L.plate && !L.bare, metal = ['kettle', 'great', 'horn', 'mask', 'crown'].includes(L.helm); if (coat) L = { ...L, cloak: 0, scarf: 0 }; if (w.hood && !metal) L = { ...L, helm: 0, style: L.style === 'beard' ? 'beard' : 0 };
+  const p = ['face', 'legs', 'hands', ...(coat ? ['fcoat'] : L.bare ? ['bare', 'barearms'] : ['tunic', L.fur ? 'barearms' : 'sleeves'])]; if (w.coat) p.push('fmantle'); if (w.hood && !metal) p.push('fhood'); if (w.gloves) p.push('fmitts'); if (w.boots) p.push('fboots');
   if (L.helm) p.push({ kettle: 'kettle', hood: 'hood', great: 'great', horn: 'horn', mask: 'mask', crown: 'crown' }[L.helm]);
-  if (L.style && !['kettle', 'hood', 'great', 'horn', 'mask'].includes(L.helm)) { if (L.helm !== 'crown' || L.style === 'beard') p.push(L.style); if (L.style === 'beard' && !L.helm) p.push('short'); }
+  if (L.style && !['kettle', 'hood', 'great', 'horn', 'mask'].includes(L.helm)) { if (L.helm !== 'crown' || L.style === 'beard') p.push(L.style); if (L.style === 'beard' && !L.helm && !w.hood) p.push('short'); }
   if (L.helm === 'kettle' || L.helm === 'horn') { if (L.v % 3 === 0) p.push('beard'); }
   if (L.plate) p.push('plate', 'pauldrons'); if (L.full) p.push('limbplate'); if (L.cloak) p.push('cloak'); if (L.scarf) p.push('scarf'); if (L.patch) p.push('patch'); if (L.shield) p.push('shield'); if (L.towerShield) p.push('tower'); if (L.flag) p.push('flag'); return p;
 };
 const REST = [[0, 0.95, 0], [0.2, 1.42, 0], [0.248, 1.14, -0.01], [-0.2, 1.42, 0], [-0.248, 1.14, -0.01], [0.095, 0.92, 0], [0.105, 0.5, 0.005], [-0.095, 0.92, 0], [-0.105, 0.5, 0.005], [0, 1.51, 0], [0, 1.46, -0.1]], UP = [-1, 0, 1, 0, 3, -1, 5, -1, 7, 0, 0];
+/** Warm clothes, by grade: the hide, then its fur. */
+export const WARM = ['coat', 'hood', 'gloves', 'boots'], HIDES = [[0x444444, 0x444444], [0xb08a5e, 0xa5835a], [0x7a5236, 0x5c4230], [0x4d4450, 0xe6dfd2]];
 const tint = new THREE.Color(), layerOf = n => info.findIndex(t => t.name === n);
 export function lookGeo(L, low) {
   const f = L.fat || 1, list = PARTS(L).map(k => ({ k, g: geo((low ? 'q_' : 'p_') + k) })).filter(p => p.g); let nv = 0, ni = 0; for (const { g } of list) { nv += g.attributes.position.count; ni += g.index.count; }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Uint8Array(nv * 3), lay = new Uint8Array(nv), si = new Uint8Array(nv * 4), sw = new Float32Array(nv * 4), ix = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let o = 0, io = 0;
-  const mail = layerOf('mail'), hue = [null, L.tunic, L.legs, L.hair || 0x2a1d14, L.skin, L.plate, L.cloak, L.scarf, L.shield].map((c, i) => {
+  const mail = layerOf('mail'), hue = [null, L.tunic, L.legs, L.hair || 0x2a1d14, L.skin, L.plate, L.cloak, L.scarf, L.shield, ...WARM.flatMap(k => HIDES[L.wear?.[k] || 0][0]), ...WARM.flatMap(k => HIDES[L.wear?.[k] || 0][1])].map((c, i) => {
     if (c === null) return null; const q = tint.setHex(c || 0x444444).toArray(), l = q[0] * 0.3 + q[1] * 0.6 + q[2] * 0.1, dye = i === 1 || i === 2 || i > 5; return q.map(v => dye ? (v * 0.55 + l * 0.45) * 0.88 : i === 4 ? v * 0.74 : v); // plant dyes, not paint
   }), hide = L.plate === 0x7a6248;
   for (const { k, g } of list) {

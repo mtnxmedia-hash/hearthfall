@@ -209,7 +209,7 @@ export function cattle(q) {
   }
   function openTannery(b) {
     const row = (k, who) => { const n = S.gear[k][who] + 1, g = GEAR[k], c = gearCost(k, who, n), low = n <= 3 && CATTLE_LV.tannery[tanLvl()]?.gear < n; return { t: n > 3 ? `${GRADE[3]} ${g.n} for ${who ? 'soldiers' : 'you'}` : `${GRADE[n]} ${g.n} for ${who ? 'soldiers' : 'you'}`, s: n > 3 ? `${g.say(Math.round(g.by[3] * 100))}. The best there is` : low ? 'Needs a better tannery' : g.say(Math.round(g.by[n] * 100)), c: n > 3 ? '' : q.costText(c), off: n > 3 || low, no: n <= 3 && !q.canPay(c), f: () => { ask('gear', k, who); return true; } }; };
-    q.openMenu({ title: q.lvOf(b).name, sub: () => `${Math.floor(q.res.hide || 0)} hides, ${Math.floor(q.res.leather || 0)} leather. ${S.tan ? `${BATCH} hides make ${MADE} leather every ${q.lvOf(b).every} seconds` : 'Tanning has stopped'}`, rows: () => [...Object.keys(GEAR).flatMap(k => [row(k, 0), row(k, 1)]), { t: `Tan hides: ${S.tan ? 'on' : 'off'}`, s: 'Turn it off to keep raw hides', f: () => { ask('tan'); return true; } }, ...q.better(b), q.raze(b)] }); return true;
+    q.openMenu({ title: q.lvOf(b).name, sub: () => `${Math.floor(q.res.hide || 0)} hides, ${Math.floor(q.res.leather || 0)} leather. ${S.tan ? `${BATCH} hides make ${MADE} leather every ${q.lvOf(b).every} seconds` : 'Tanning has stopped'}`, rows: () => [...Object.keys(GEAR).flatMap(k => [row(k, 0), row(k, 1)]), ...(q.warm ? [q.warm()] : []), { t: `Tan hides: ${S.tan ? 'on' : 'off'}`, s: 'Turn it off to keep raw hides', f: () => { ask('tan'); return true; } }, ...q.better(b), q.raze(b)] }); return true;
   }
 
   // ---- Herders. u.farm is the pen they look after

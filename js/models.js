@@ -1,6 +1,6 @@
 // Every model in the game is built here from simple shapes and vertex colours.
 import * as THREE from 'three';
-import { ART, SOLID, geo, lookGeo, puppet, dyed } from './art.js';
+import { ART, SOLID, geo, lookGeo, puppet, dyed, layerNames, HIDES } from './art.js';
 
 export const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
 export const GLOW = new THREE.MeshStandardMaterial({ color: 0x3a3026, emissive: 0xffa040, emissiveIntensity: 0, roughness: 0.6 });
@@ -222,13 +222,20 @@ function personParts(kind, v) {
   return pcache[key] = { body, armL: arm(0), armR: arm(1), leg: l.geometry(), wep, f, bow: L.weapon === 'bow' };
 }
 const looks = {};
-function detailed(kind, v) {
-  const early = ERA.dawn && EARLY[kind], key = (early ? 'e_' : '') + kind + v % 60, L = { ...(early || LOOKS[kind])(v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler' || kind === 'warlord') L.full = 1;
-  const g = looks[key] ||= [lookGeo(L), lookGeo(L, true)], o = puppet(g[0], g[1], L.fat || 1), bow = L.weapon === 'bow', hold = k => { const m = new THREE.Mesh(toolGeo(k), SOLID); m.castShadow = true; m.rotation.set(k === 'bow' ? -Math.PI / 2 : 0.12, k === 'bow' ? 0 : Math.PI, 0); return m; };
+/** Warm clothes as one number: hood, coat, mitts and boots, a grade of 0 to 3 each. */
+export const wearOf = w => w ? { hood: w & 3, coat: w >> 2 & 3, gloves: w >> 4 & 3, boots: w >> 6 & 3 } : null;
+function lookOf(kind, v, wear) {
+  const early = ERA.dawn && EARLY[kind], L = { ...(early || LOOKS[kind])(v), v, wear: wearOf(wear) }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler' || kind === 'warlord') L.full = 1;
+  return [L, looks[(early ? 'e_' : '') + kind + v % 60 + (wear ? 'w' + wear : '')] ||= [lookGeo(L), lookGeo(L, true)]];
+}
+/** Changes what somebody already standing there is wearing. */
+export function rewear(m, kind, v, wear) { if (!m.hi) return; const [, g] = lookOf(kind, v, wear); m.hi.geometry = g[0]; m.lo.geometry = g[1]; }
+function detailed(kind, v, wear) {
+  const [L, g] = lookOf(kind, v, wear), o = puppet(g[0], g[1], L.fat || 1), bow = L.weapon === 'bow', hold = k => { const m = new THREE.Mesh(toolGeo(k), SOLID); m.castShadow = true; m.rotation.set(k === 'bow' ? -Math.PI / 2 : 0.12, k === 'bow' ? 0 : Math.PI, 0); return m; };
   if (L.weapon) { o.wep = hold(L.weapon); (bow ? o.handL : o.handR).add(o.wep); o.wepR = !bow; } o.shield = L.shield ? 1 : L.towerShield ? 2 : 0; o.tool = hold('axe'); o.tool.visible = false; o.handR.add(o.tool); return o;
 }
-export function person(kind, v = 0) {
-  if (ART.ok) return detailed(kind, v);
+export function person(kind, v = 0, wear = 0) {
+  if (ART.ok) return detailed(kind, v, wear);
   const p = personParts(kind, v), root = new THREE.Group(), mk = (g, x, y) => { const m = new THREE.Mesh(g, MAT); m.castShadow = true; m.position.set(x, y, 0); root.add(m); return m; };
   const o = { root, body: mk(p.body, 0, 0), armL: mk(p.armL, 0.265 * p.f, 1.38), armR: mk(p.armR, -0.265 * p.f, 1.38), legL: mk(p.leg, 0.1 * p.f, 0.8), legR: mk(p.leg, -0.1 * p.f, 0.8) };
   if (p.wep) { const w = new THREE.Mesh(p.wep, MAT); w.castShadow = true; w.position.set(0, -0.6, 0.02); w.rotation.set(p.bow ? 0 : 0.35, Math.PI, 0); (p.bow ? o.armL : o.armR).add(w); o.wep = w; }
@@ -287,7 +294,13 @@ export function viewHand(tool) {
 
 const bareArms = {};
 /** The same hands without sleeves, for people who have not met wool yet. */
-export function armSkin(n, early) { if (!early) return viewSkin(n); if (bareArms[n]) return bareArms[n]; const g = viewSkin(n).clone(), Y = g.attributes.aLay = g.attributes.aLay.clone(), C = g.attributes.color = g.attributes.color.clone(), S = g.userData.slot, i0 = S.indexOf(4); for (let i = 0; i < Y.array.length; i++) if (Y.array[i] === 8) { Y.array[i] = 10; for (let q = 0; q < 3; q++) C.array[i * 3 + q] = C.array[i0 * 3 + q]; } return bareArms[n] = g; }
+export function armSkin(n, early, wear = 0) { const w = wearOf(wear); if (w && (w.coat || w.gloves)) return warmArms(n, early, w); if (!early) return viewSkin(n); if (bareArms[n]) return bareArms[n]; const g = viewSkin(n).clone(), Y = g.attributes.aLay = g.attributes.aLay.clone(), C = g.attributes.color = g.attributes.color.clone(), S = g.userData.slot, i0 = S.indexOf(4); for (let i = 0; i < Y.array.length; i++) if (Y.array[i] === 8) { Y.array[i] = 10; for (let q = 0; q < 3; q++) C.array[i * 3 + q] = C.array[i0 * 3 + q]; } return bareArms[n] = g; }
+/** Your own hands in mitts, and your arms in the sleeves of a coat. */
+function warmArms(n, early, w) {
+  const key = `${n}${early ? 'e' : ''}${w.coat}${w.gloves}`; if (bareArms[key]) return bareArms[key]; const g = armSkin(n, early).clone(), was = viewSkin(n), Y0 = was.attributes.aLay.array, S = was.userData.slot, Y = g.attributes.aLay = g.attributes.aLay.clone(), C = g.attributes.color = g.attributes.color.clone(), O = was.attributes.color.array, lay = layerNames(), info = [0.1347, 0.0642, 0.0278];
+  const paint = (pick, hex, l) => { let top = 1; for (let i = 0; i < Y.array.length; i++) if (pick(i)) top = Math.max(top, O[i * 3]); const h = new THREE.Color(hex).toArray(); for (let i = 0; i < Y.array.length; i++) if (pick(i)) { const s = Math.min(1, (O[i * 3] / top) ** 2 * 1.1); Y.array[i] = lay.indexOf(l); for (let q = 0; q < 3; q++) C.array[i * 3 + q] = Math.min(255, Math.sqrt(Math.min(1, h[q] / info[q] * s / 2.5)) * 255); } };
+  if (w.coat) paint(i => S[i] !== 4, HIDES[w.coat][0], 'leather'); if (w.gloves) paint(i => S[i] === 4, HIDES[w.gloves][0], 'leather'); return bareArms[key] = g;
+}
 function viewSkin(n) { // gives the bare hand its skin colour
   const g = geo(n), S = g.userData.slot, C = g.attributes.color; if (g.userData.done) return g; g.userData.done = 1; const h = new THREE.Color(SKIN[0]).toArray().map(v => v * 0.74), m = [0.604, 0.343, 0.225];
   for (let i = 0; i < S.length; i++) if (S[i] === 4) for (let q = 0; q < 3; q++) C.array[i * 3 + q] = Math.min(255, C.array[i * 3 + q] * Math.sqrt(h[q] / m[q])); for (let i = 0, U = g.attributes.uv.array, Y = g.attributes.aLay.array; i < Y.length; i++) if (Y[i] === 8) { U[i * 2] *= 2.3; U[i * 2 + 1] *= 2.3; }

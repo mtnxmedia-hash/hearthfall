@@ -44,10 +44,10 @@ export function endless(q) {
       const x = { id: ++S.ids, n, r: { foe: 'raider captain', child: 'child', mason: 'mason', healer: 'healer', kin: 'stranger' }[kind] || choose(ROLES), v: ((Math.random() * 30) | 0) * 2 + (w ? 0 : 1), f: w, g: 0, k: kind === 'foe' ? 'foe' : 'new', t: [], b: S.n, d: S.n, kin: 0 }; S.folk.push(x); return x.id;
     },
     place(a, b) { const p = q.spot(a, b), used = Object.values(S.cur?.v || {}).map(x => x?.n); return { x: Math.round(p.x), z: Math.round(p.z), n: spotName(used), w: q.compass(p.x, p.z) }; },
-    someone(ok) { const a = S.folk.filter(ok); if (!a.length) return 0; let t = 0; const w = a.map(x => t += 1 + Math.abs(x.g) / 25), r = Math.random() * t; return a[w.findIndex(k => r < k)].id; }, any: ok => S.folk.some(ok), here: () => S.folk.filter(x => x.k === 'here'),
+    someone(ok) { const a = S.folk.filter(x => !q.taken?.(x.id) && ok(x)); if (!a.length) return 0; let t = 0; const w = a.map(x => t += 1 + Math.abs(x.g) / 25), r = Math.random() * t; return a[w.findIndex(k => r < k)].id; }, any: ok => S.folk.some(x => !q.taken?.(x.id) && ok(x)), here: () => S.folk.filter(x => x.k === 'here' && !q.taken?.(x.id)),
     had: (id, t) => f(id).t.includes(t), tag(id, t, g) { const x = f(id); x.t = x.t.filter(k => k !== t).concat(t).slice(-12); x.g = clamp(x.g + g, -100, 100); if (t !== 'avenged' && t !== 'stood') x.d = S.n; }, all(d) { for (const x of S.folk) if (x.k === 'here') x.g = clamp(x.g + d, -100, 100); }, kin(a, b) { f(a).kin = b; f(b).kin = a; },
     owes: x => ['spared', 'saved', 'fed', 'honoured', 'honest'].some(t => x.t.includes(t)) && !x.t.includes('paid'), recall(id) { const x = f(id), t = [...x.t].reverse().find(k => RECALL[k]); return (RECALL[t] || 'You have met N before.').replaceAll('N', x.n).replaceAll('M', x.f ? 'her' : 'him'); },
-    ago(id) { const d = S.n - f(id).d; return d <= 1 ? 'not long ago' : d <= 3 ? 'last season' : d <= 7 ? 'a year ago' : `${words(Math.round(d / 6))} years ago`; }, friends: () => S.folk.filter(x => (x.k === 'here' || x.k === 'away') && x.g >= 30 && x.r !== 'child').sort((a, b) => b.g - a.g),
+    ago(id) { const d = S.n - f(id).d; return d <= 1 ? 'not long ago' : d <= 3 ? 'last season' : d <= 7 ? 'a year ago' : `${words(Math.round(d / 6))} years ago`; }, friends: () => S.folk.filter(x => !q.taken?.(x.id) && (x.k === 'here' || x.k === 'away') && x.g >= 30 && x.r !== 'child').sort((a, b) => b.g - a.g),
     returns(id, i) { const x = f(id), t = [...x.t].reverse().find(k => RETURNS[k]); return t ? RETURNS[t][(x.id + i) % RETURNS[t].length] : ['I was passing.', 'Where do you want me?', 'I heard you could use a pair of hands.'][i % 3]; },
     hater() { const a = lands().filter(l => L(l.id).st === 'free' && L(l.id).rel < -15).sort((x, y) => L(x.id).rel - L(y.id).rel); if (a.length) return a[(seeded(1)() * Math.min(3, a.length)) | 0].id; if (S.n % 3 !== 2) return 0; const b = lands().filter(l => L(l.id).st === 'free' && L(l.id).rel < 25 && l.str < 5); return b.length ? b[(seeded(2)() * b.length) | 0].id : 0; },
     pair() { const o = id => ['free', 'ally'].includes(L(id).st), a = lands(), p = a.flatMap(l => l.foes.map(k => [l.id, k])).filter(([x, y]) => o(x) && o(y) && a.some(l => l.id === y)); return p.length ? p[(seeded(3)() * p.length) | 0] : null; },
@@ -80,7 +80,7 @@ export function endless(q) {
     Object.assign(u, { sg: 1, fid: who, safe: o.ward ? 0 : 1, nm: x.n }); if (u.v % 60 !== x.v) { const n = q.add(u.kind, u.x, u.z, { v: x.v, at: u.at, sg: 1, fid: who, safe: u.safe, nm: x.n }); q.drop(u); u = n; } return u;
   }
   /** The people who live here now sit near the fire. */
-  function settle() { const l = S.folk.filter(x => x.k === 'here').sort((a, b) => b.g - a.g).slice(0, 6); for (const u of [...q.units()]) if (u.fid && !l.some(x => x.id === u.fid && (x.r === 'child') === (u.kind === 'kid'))) q.drop(u); l.forEach((x, i) => { const [a, b] = seatOf(i), has = q.units().find(u => u.fid === x.id); if (has) has.at = { x: a, z: b }; else body(x.id, { x: a, z: b }); }); }
+  function settle() { const l = S.folk.filter(x => x.k === 'here' && !q.married?.(x.id)).sort((a, b) => b.g - a.g).slice(0, 6); for (const u of [...q.units()]) if (u.fid && !l.some(x => x.id === u.fid && (x.r === 'child') === (u.kind === 'kid'))) q.drop(u); l.forEach((x, i) => { const [a, b] = seatOf(i), has = q.units().find(u => u.fid === x.id); if (has) has.at = { x: a, z: b }; else body(x.id, { x: a, z: b }); }); }
   const share = (n, a) => { const o = {}; let left = n; for (const [k, p] of a) { const c = Math.min(left, Math.round(n * p)); if (c > 0) { o[k] = c; left -= c; } } const k0 = a[0][0]; if (left > 0) o[k0] = (o[k0] || 0) + left; return o; };
   /** A force that fits how strong you are and how far the story has come. */
   function force(m, land, big, boss) {
@@ -166,6 +166,8 @@ export function endless(q) {
     flag(k) { if (!S.cur) return; S.cur.v.c = k; try { T().pick?.(k, S.cur.v, E); } catch (e) { console.error(e); } }, letGo() { if (S.cur && run && !run.done) fail(); },
     kill(u) { if (u.saga && run) run.dead++; }, beaten(u) { if (!run || run.boss !== u || run.yield) return false; u.calm = true; u.target = null; for (const x of q.units()) if (x.saga && x !== u && !x.dead) { x.hp = 0; x.dead = 0.001; } run.waves = []; run.yield = 1; return true; },
     /** Does this person have something to say to move the story on? */
+    /** Which person of the tale a unit is, on either computer. */
+    idOf: u => view ? view.names.find(k => k[0] === u.id)?.[2] || 0 : u.fid || 0,
     wants(u) { if (!u) return false; if (view) return view.who === u.id || (view.idle && view.on && u.kind === 'maren'); return run && !run.done ? run.who === u && beat().goal.some(g => g.k === 'meet') && !run.met : !S.cur && u.kind === 'maren' && q.over(); },
     meet(u) { if (!S.cur) { if (u.kind === 'maren') S.wait = 0; } else if (run?.who === u) run.met = true; },
     follow(u, dt) { const h = q.heroes().sort((a, b) => dist(a, u) - dist(b, u))[0]; if (h && dist(u, h) > 2.6 && dist(u, h) < 40) q.go(u, h.x, h.z, dt, 2.2, dist(u, h) > 7 ? 1.5 : 1.05); },

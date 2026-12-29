@@ -10,7 +10,7 @@ export const DEN = { x: -52, z: 58 }, BEAR = { x: 56, z: -52 }, HERD = { x: 72, 
 export const WAYS = { hunt: ['Hunters', 'Your side hits a tenth harder, for ever'], grow: ['Growers', 'Farms give a quarter more, for ever'], trade: ['Traders', 'Gifts and hides go a quarter further, for ever'] };
 /** What each age costs, what may be built in it, and what each grade needs. */
 export const COST = [null, null, { food: 90, wood: 60, hide: 20 }, { food: 220, wood: 140, stone: 60, hide: 40 }];
-export const NEEDS = { tent: 1, rack: 1, totem: 2, menhir: 3, farm: 3, wall: 3, gate: 3 };
+export const NEEDS = { hitch: 2, stable: 3, tent: 1, rack: 1, totem: 2, menhir: 3, farm: 3, wall: 3, gate: 3, pen: 3, tannery: 3 };
 export const WINTER = 200, FURS = [0, 0.45, 0.62, 0.75];
 
 export const CHAPTERS = [
@@ -116,7 +116,7 @@ export function dawn(g, q) {
   /** Cold creeps in at night and all winter, away from fire and shelter. */
   function cold(dt) {
     const hs = heroes(); hs.forEach((h, i) => {
-      if (h.hp <= 0) return; const warm = warmAt(h), bite = (night() ? 0.8 : 0) + (winter() ? 0.7 : 0) + (h.y < -0.15 && (night() || winter()) ? 1.5 : 0), c = g.dawn.cold; c[i] = Math.max(0, Math.min(100, c[i] + dt * (warm ? 14 : bite ? -bite * (1 - FURS[best()]) : 5)));
+      if (h.hp <= 0) return; const warm = warmAt(h) || h.x < -4500, bite = (night() ? 0.8 : 0) + (winter() ? 0.7 : 0) + (h.y < -0.15 && (night() || winter()) ? 1.5 : 0), c = g.dawn.cold; c[i] = Math.max(0, Math.min(100, c[i] + dt * (warm ? 14 : bite ? -bite * (1 - FURS[best()]) : 5)));
       if (c[i] < 30 && bite && !warm && !(g.t < (said['c' + i] || 0))) { said['c' + i] = g.t + 25; q.tell(h, 'You are getting cold. Find a fire'); } if (c[i] <= 0) q.freeze(h, dt * 2.5);
     });
   }

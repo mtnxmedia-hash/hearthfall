@@ -143,7 +143,7 @@ export const NATION = { list: [] };
 /** The stone ages dress everyone in hide and fur. */
 export const ERA = { dawn: false };
 const FUR = [0x6a4c32, 0x80603f, 0x57402c, 0x8f7450, 0x4a3a2e, 0x74553c], pelt = (v, o = {}) => ({ tunic: FUR[v % 6], legs: 0x5a412b, hair: [0x2a1c12, 0x4a2f1c, 0x1d1613, 0x7a4a24][(v >> 1) % 4], skin: SKIN[(v * 3 + (v >> 3)) % 5], style: v % 2 ? 'long' : ['beard', 'long', 'beard', 'short'][(v >> 1) % 4], fur: 1, ...o });
-const EARLY = { villager: v => pelt(v), friend: () => pelt(2, { skin: SKIN[1], cloak: 0x9a7a4c }), rowan: () => pelt(0, { skin: SKIN[0], cloak: 0x7a4030 }) };
+const EARLY = { villager: v => pelt(v), soul: v => pelt(v, { style: LOOKS.soul(v).style === 'cap' ? 'short' : LOOKS.soul(v).style }), kid: v => pelt(v, { style: LOOKS.kid(v).style }), friend: () => pelt(2, { skin: SKIN[1], cloak: 0x9a7a4c }), rowan: () => pelt(0, { skin: SKIN[0], cloak: 0x7a4030 }) };
 const FACES = { mali: [4, 2], egypt: [1, 2], persia: [1, 0], india: [2, 1], turks: [1, 0], mexica: [1, 2], inca: [1, 2], spain: [0, 1], portugal: [0, 1], rome: [0, 1], byzantium: [0, 1], mongols: [0, 1], china: [0, 3], japan: [0, 3] };
 const nat = v => { const l = NATION.list[(v >> 1) % Math.max(1, NATION.list.length)] || { id: '', col: RED, look: 0 }; return { col: l.col, look: l.look, skin: SKIN[(FACES[l.id] || [3, 0])[v % 2]], hair: l.look === 1 ? [0xb58a4a, 0x7a3a1c][v % 2] : FACES[l.id] ? 0x1d1613 : [0x8a5a2c, 0x3a2618][v % 2] }; };
 export const LOOKS = {
@@ -166,6 +166,7 @@ export const LOOKS = {
   friend: () => ({ tunic: 0x2f6b4a, legs: 0x3a332c, hair: 0x8a5a2c, skin: SKIN[1], style: 'short', cloak: 0xb0802c }),
   rowan: () => ({ tunic: 0x2c4f86, legs: 0x3a332c, hair: 0x3a2618, skin: SKIN[0], style: 'short', cloak: 0x7a2028 }),
   refugee: () => ({ tunic: 0x7a6a52, legs: 0x4a3b2c, hair: 0x1d1613, skin: SKIN[2], style: 'long', cloak: 0x5c5040 }),
+  rider: v => ({ tunic: BLUE, legs: 0x4a3626, hair: 0x3a2618, skin: SKIN[v % 5], helm: 'kettle', plate: 0x8b949c, weapon: 'spear', cloak: BLUE }),
   spear: v => ({ tunic: BLUE, legs: 0x3a332c, hair: 0x3a2618, skin: SKIN[v % 5], helm: 'kettle', plate: 0x7a6248, weapon: 'spear', shield: BLUE }),
   musket: v => ({ tunic: BLUE, legs: 0xb8ab90, hair: 0x3a2618, skin: SKIN[v % 5], helm: 'kettle', style: v % 3 ? undefined : 'beard', scarf: 0xe0d6c0, weapon: 'musket' }),
   ashgun: v => ({ tunic: 0x3d3532, legs: 0x2a2422, hair: 0x1d1613, skin: SKIN[v % 5], helm: v % 2 ? 'mask' : 'hood', scarf: RED, weapon: 'musket' }),

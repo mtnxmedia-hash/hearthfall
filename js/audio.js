@@ -24,6 +24,9 @@ function tone(freq, dur, vol, type = 'sine', slide = 1, at = 0, out = master) {
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
 }
 const FX = {
+  horse: v => { for (let i = 0; i < 5; i++) tone(760 - i * 70, 0.13, 0.07 * v, 'sawtooth', 0.86, i * 0.09); burst(900, 1.2, 0.5, 0.12 * v, 'bandpass', 0.6); }, whistle: v => { tone(1500, 0.16, 0.12 * v, 'sine', 1.35); tone(1900, 0.32, 0.12 * v, 'sine', 0.75, 0.2); },
+  roar: v => { burst(240, 0.8, 1.7, 1 * v, 'lowpass', 0.45); tone(96, 1.5, 0.4 * v, 'sawtooth', 0.55); tone(143, 1.2, 0.2 * v, 'sawtooth', 0.5, 0.1); }, wing: v => burst(190, 0.7, 0.42, 0.5 * v, 'lowpass', 0.4),
+  sizzle: v => { burst(5200, 0.6, 0.9, 0.3 * v, 'highpass', 0.6); burst(2600, 1.2, 0.5, 0.16 * v); }, moo: v => { tone(118, 0.95, 0.13 * v, 'sawtooth', 0.78); tone(177, 0.8, 0.05 * v, 'triangle', 0.8, 0.08); burst(260, 2.5, 0.8, 0.12 * v, 'bandpass', 0.8); },
   step: v => burst(320, 0.8, 0.09, 0.11 * v), splash: v => burst(1300, 0.7, 0.2, 0.13 * v), swing: v => burst(1100, 1.4, 0.17, 0.14 * v, 'bandpass', 0.35),
   chop: v => { burst(700, 1.5, 0.09, 0.6 * v); tone(150, 0.12, 0.35 * v, 'triangle', 0.5); }, mine: v => { burst(3200, 3, 0.06, 0.4 * v); tone(1700 + Math.random() * 500, 0.16, 0.09 * v, 'triangle'); },
   pick: v => burst(2100, 0.8, 0.13, 0.15 * v), build: v => { burst(900, 2, 0.06, 0.45 * v); tone(210, 0.08, 0.3 * v, 'square', 0.7); }, fell: v => { burst(240, 0.6, 1.1, 0.7 * v, 'lowpass', 0.3); },

@@ -1,6 +1,7 @@
 // The valley: terrain, river, sky, grass, trees and resource nodes.
 import * as THREE from 'three';
 import { Builder, MAT } from './models.js';
+import { air, skyUniforms, SKY_GLSL } from './fx.js';
 import { ART, geo, groundMat, SOLID, SOLID_SWAY, SOLID_FAR, LEAF, LEAF_FAR, leafReady, nearU, windTime, eyeAt, sunU } from './art.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -69,9 +70,13 @@ const oldSlope = (x, z) => Math.hypot(oldHeight(x + 1, z) - oldHeight(x - 1, z),
 let land = null;
 /** The shape of a foreign shore, far to the east. Null when nobody is abroad. */
 export const setLand = f => { land = f; };
+let wildLand = null;
+/** The open land past the mountains. Set before buildTerrain, so the old mesh's outer edge meets it. Ground up to 282 is never touched. */
+export function setWild(f) { wildLand = f; for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) { const x = i * CELL - SIZE / 2, z = j * CELL - SIZE / 2; if (Math.max(Math.abs(x), Math.abs(z)) > 282) H[j * (SEG + 1) + i] = f(x, z); } }
 /** Height of the drawn ground (matches the mesh triangles exactly). */
 export function heightAt(x, z) {
   if (x > 1500) return land ? land(x, z) : -7;
+  if (wildLand && (x <= -330 || x >= 330 || z <= -330 || z >= 330)) return wildLand(x, z);
   const gx = clamp((x + SIZE / 2) / CELL, 0, SEG - 0.001), gz = clamp((z + SIZE / 2) / CELL, 0, SEG - 0.001);
   const i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, w = SEG + 1;
   const a = H[j * w + i], d = H[j * w + i + 1], b = H[(j + 1) * w + i], c = H[(j + 1) * w + i + 1];
@@ -130,15 +135,15 @@ float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+11.3;a
 
 export const skyU = {
   uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) },
-  uGlow: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: time,
+  uGlow: { value: new THREE.Color() }, uNight: { value: 0 }, uTime: time, ...skyUniforms,
 };
 export function buildSky(scene) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 d;uniform vec3 uTop,uHor,uSun,uGlow;uniform float uNight,uTime;${NOISE_GLSL}
-    void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(uHor,uTop,pow(y,.55));
-    float s=max(dot(v,uSun),0.);c+=uGlow*(pow(s,6.)*.35+pow(s,60.)*.5);c+=uGlow*smoothstep(.9993,.9997,s)*7.;
+    fragmentShader: `varying vec3 d;uniform vec3 uTop,uHor,uSun,uGlow;uniform float uNight,uTime;${NOISE_GLSL}${SKY_GLSL}
+    void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=airSky(vec3(v.x,y,v.z),mix(uHor,uTop,pow(y,.55)));
+    float s=max(dot(v,uSun),0.);c+=uGlow*(pow(s,6.)*.35+pow(s,60.)*.5)*(1.-uAirMix*.6);c+=uGlow*smoothstep(.9993,.9997,s)*7.;
     vec3 mo=normalize(vec3(-uSun.x,max(-uSun.y,.25),-uSun.z));float md=dot(v,mo);c+=uNight*vec3(.75,.82,1.)*(smoothstep(.99965,.9998,md)*1.5+pow(max(md,0.),90.)*.12);
     vec2 g=v.xz/(abs(v.y)+.12)*60.;vec2 id=floor(g);float st=h21(id);vec2 o=fract(g)-.5;c+=uNight*step(.975,st)*smoothstep(.22,0.,length(o))*smoothstep(.02,.25,v.y)*(.6+.4*sin(uTime*2.+st*900.));
     if(v.y>.02){vec2 q=v.xz/(v.y+.18)*1.3+uTime*.006;float k=smoothstep(.5,.78,fb(q));float l=fb(q+uSun.xz*.18);vec3 cc=mix(uHor*1.12+uGlow*.18,uTop*.7+uHor*.25,smoothstep(.35,.8,l));c=mix(c,cc,k*smoothstep(.02,.2,v.y)*.85);}
@@ -168,12 +173,12 @@ export function buildWater(scene) {
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     transparent: true, uniforms: { ...skyU, uEye: eye, uFog: { value: 0.006 }, uSea: { value: 0 }, uPh: { value: 0 }, uAmp: { value: 1 }, uBoat: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
     vertexShader: SWELL_GLSL + 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);if(uSea>.5)p.y+=roll(p.xz-vec2(3000.,0.)).x;w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
-    fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uNight,uFog;uniform vec4 uBoat[10];${SWELL_GLSL}${NOISE_GLSL}
+    fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uNight,uFog;uniform vec4 uBoat[10];${SWELL_GLSL}${NOISE_GLSL}${SKY_GLSL}
     void main(){vec2 p=w.xz-vec2(uSea*3000.,0.);vec2 f=vec2(0.,uTime*.9);
     float a=vn(p*1.1+f),b=vn(p*2.3+f*1.4+4.),a2=vn(p*1.1+f+vec2(.25,0.)),b2=vn(p*2.3+f*1.4+4.+vec2(0.,.25));
     if(uSea>.5){float s1=vn(p*.16+f*.35),s2=vn(p*.16+f*.35+vec2(.12,0.)),s3=vn(p*.16+f*.35+vec2(0.,.12));a+=(s1-s2)*3.;b+=(s1-s3)*3.;}
     vec3 rl=uSea>.5?roll(p):vec3(0.);vec3 n=normalize(vec3((a-a2)*.9-rl.y*1.4,1.,(b-b2)*.9-rl.z*1.4));vec3 v=normalize(uEye-w);float fr=.08+.92*pow(1.-max(dot(n,v),0.),4.);
-    float rd=abs(w.x-(64.+14.*sin(w.z*.025)));if(uSea>.5){float off=p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);rd=p.y>200.||abs(p.x)>226.?0.:11.-off*.45+sin(uTime*.7+p.x*.08)*.6;}
+    float rd=abs(w.x-(64.+14.*sin(w.z*.025)));if(uSea<.5&&max(abs(w.x),abs(w.z))>282.)rd=min(rd,6.);if(uSea>.5){float off=p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);rd=p.y>200.||abs(p.x)>226.?0.:11.-off*.45+sin(uTime*.7+p.x*.08)*.6;}
     float bank=smoothstep(4.5,10.5,rd+vn(p*.7)*1.4);
     vec3 deep=mix(vec3(.03,.13,.15),vec3(.11,.24,.2),bank)*(.35+.65*(1.-uNight));vec3 c=mix(deep,mix(uHor,uTop,.35),fr);
     vec3 r=reflect(-v,n);c+=uGlow*pow(max(dot(r,uSun),0.),140.)*2.5;
@@ -182,7 +187,7 @@ export function buildWater(scene) {
     for(int i=0;i<10;i++){vec4 q=uBoat[i];if(q.w<.3)continue;vec2 e=p-q.xy;float cs=cos(q.z),sn=sin(q.z),lz=e.x*sn+e.y*cs,lx=e.x*cs-e.y*sn;if(lz>10.||lz<-70.||abs(lx)>26.)continue;float back=8.-lz,arm=2.+back*.2,life=smoothstep(72.,0.,back)*min(1.,q.w/6.);
     wk+=life*(smoothstep(1.6+back*.03,0.,abs(abs(lx)-arm))*step(0.,back)*.8+smoothstep(2.6,.4,abs(lx))*step(14.,back)*.75);wk+=smoothstep(3.6,2.4,abs(lx))*step(abs(lz),7.5)*min(1.,q.w/5.)*.35;}
     float br=smoothstep(.3,.62,fb(p*1.3+f*.5)),fo=clamp(cap*.7+wk*(.25+.75*br),0.,1.);c=mix(c,(uHor*.5+.62)*(1.-uNight*.7),fo*.8);}
-    float d=length(uEye-w);c=mix(c,uHor,1.-exp(-d*d*uFog*uFog));gl_FragColor=vec4(c,mix(.9,.66,bank));
+    float d=length(uEye-w);c=mix(c,airFog(uHor,w-uEye),1.-exp(-d*d*uFog*uFog));gl_FragColor=vec4(c,mix(.9,.66,bank));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }`,
@@ -251,7 +256,7 @@ export function buildGrass(scene) {
     f.computeBoundingSphere(); scene.add(f); chunks.push(f); f.userData = m.userData;
   }
   for (const m of chunks) m.full = m.count;
-  return p => { for (const m of chunks) { const d = Math.hypot(m.userData.x - p.x, m.userData.z - p.z), far = 46 + 30 * Math.min(1, ART.dense); m.visible = d < far; if (m.visible) m.count = Math.ceil(m.full * ART.dense * clamp(1.32 - d / 52, 0.16, 1)); } }; // thinner with distance, where single blades cannot be seen
+  return Object.assign(p => { for (const m of chunks) { const d = Math.hypot(m.userData.x - p.x, m.userData.z - p.z), far = 46 + 30 * Math.min(1, ART.dense); m.visible = d < far; if (m.visible) m.count = Math.ceil(m.full * ART.dense * clamp(1.32 - d / 52, 0.16, 1)); } }, { geo: g, mat, bloom: fg }); // thinner with distance, where single blades cannot be seen
 }
 
 function treeGeo(kind, seed) {
@@ -354,7 +359,7 @@ export class Nodes {
     for (const k in this.close) for (const m of this.close[k]) { m.count = used[k] || 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
   }
   key(x, z) { return Math.floor(x / 8) * 1000 + Math.floor(z / 8); }
-  *near(x, z) { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const g = this.grid.get((cx + i) * 1000 + cz + j); if (g) for (const n of g) if (n.amount > 0) yield n; } }
+  *near(x, z) { const cx = Math.floor(x / 8), cz = Math.floor(z / 8); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const g = this.grid.get((cx + i) * 1000 + cz + j); if (g) for (const n of g) if (n.amount > 0) yield n; } if (this.wild) yield* this.wild.near(x, z); }
   /** Puts a find somewhere new. */
   place(n, x, z, amount = AMOUNT[n.type], hidden = false) {
     if (n.amount > 0) this.remove(n, false); const o = this.grid.get(this.key(n.x, n.z)), i = o ? o.indexOf(n) : -1; if (i >= 0) o.splice(i, 1);
@@ -366,6 +371,7 @@ export class Nodes {
   nearest(type, x, z, max = 160) { let b = null, bd = max; for (const n of this.list) { if (n.type !== type || n.amount <= 0 || n.hidden) continue; const d = Math.hypot(n.x - x, n.z - z) + (n.claims || 0) * 5; if (d < bd) { bd = d; b = n; } } return b; }
   take(n, k, dirx = 1, dirz = 0) { const g = Math.min(k, n.amount); n.amount -= g; if (n.amount <= 0) this.remove(n, true, dirx, dirz); return g; }
   remove(n, fx, dx = 1, dz = 0) {
+    if (n.wild) return n.wild(fx, dx, dz);
     n.amount = 0;
     if (this.art) { for (const m of n.far) { m.setMatrixAt(n.i, this.pose(n)); m.instanceMatrix.needsUpdate = true; } this.dirty = true; if (!fx || n.type !== 'tree') return; const g = new THREE.Group(), a = this.art[n.geo][0]; for (const [q, t] of [[a.wood, SOLID], [a.leaf, LEAF]]) if (q) { const m = new THREE.Mesh(q, t); m.castShadow = true; g.add(m); } g.scale.setScalar(n.s); g.rotation.y = n.rot; const piv = new THREE.Group(); piv.position.set(n.x, n.y, n.z); piv.add(g); this.scene.add(piv); this.falling.push({ piv, t: 0, ax: new THREE.Vector3(dz, 0, -dx).normalize() }); return; }
     n.mesh.setMatrixAt(n.i, new THREE.Matrix4().makeScale(0, 0, 0)); n.mesh.instanceMatrix.needsUpdate = true;
@@ -401,7 +407,7 @@ export function setSky(t, sun, hemi, fog) {
   sun.color.copy(skyU.uGlow.value).lerp(cb.setHex(0xfff3e0), day * 0.6); if (night > 0.5) sun.color.setHex(0x8fa9e0);
   sun.intensity = night > 0.5 ? 1.35 * smooth(0.5, 1, night) : 3.1 * smooth(-0.1, 0.25, s.y);
   hemi.color.copy(skyU.uTop.value).lerp(skyU.uHor.value, 0.55); hemi.groundColor.setHex(0x55503c); hemi.intensity = 1.35 + night * 2.1 + smooth(0.35, 0, Math.abs(s.y)) * 0.7;
-  fog.color.copy(skyU.uHor.value); sunU.dir.value.copy(d); sunU.col.value.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
+  air(skyU, night); fog.color.copy(skyU.uHor.value); sunU.dir.value.copy(d); sunU.col.value.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
   if (ART.ok) hemi.intensity *= 0.3 + 0.75 * (1 - smooth(-0.05, 0.4, s.y)); // the sky itself lights the scene now
   return { dir: d, night };
 }

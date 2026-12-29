@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const ART = { ok: false, dense: 1, touch: matchMedia('(pointer:coarse)').matches };
-const geos = {}, raw = {}; let info = [], uAlb = { value: null }, uNor = { value: null }, uMet = { value: null };
+const geos = {}, raw = {}, late = {}; let info = [], uAlb = { value: null }, uNor = { value: null }, uMet = { value: null };
 export const windTime = { value: 0 }, eyeAt = { value: new THREE.Vector3() }, sunU = { dir: { value: new THREE.Vector3(0, 1, 0) }, col: { value: new THREE.Color() } };
 const bytes = s => { const b = atob(s), n = b.length, a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = b.charCodeAt(i); return a; };
 const pic = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`missing ${src}`)); i.src = src; });
@@ -11,15 +11,15 @@ const breathe = () => new Promise(r => setTimeout(r));
 export async function loadArt(say) {
   try {
     info = await (await fetch('assets/textures.json')).json();
-    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 4, step = () => say(++done / all);
+    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 5, step = () => say(++done / all);
     const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1, 0, 0, -1, 0, N); // image up is +v
-    const models = ['life', 'build', 'world'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); Object.assign(raw, j); step(); });
+    const models = ['life', 'build', 'world', 'boats'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
     const pics = info.flatMap((_, i) => [['c', alb], ['n', nor]].map(([s, to]) => pic(`assets/${String(i).padStart(2, '0')}_${s}.jpg`).then(im => ({ im, i, to }))));
     for (const p of pics) { const { im, i, to } = await p; g.drawImage(im, 0, 0, N, N); to.set(g.getImageData(0, 0, N, N).data, N * N * 4 * i); step(); await breathe(); }
     const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, N, N, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ART.touch ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
     uAlb.value = arr(alb, true); uNor.value = arr(nor, false); uMet.value = info.map(t => t.metal);
     const lv = new THREE.Texture(await pic('assets/leaves.png')); lv.colorSpace = THREE.SRGBColorSpace; lv.anisotropy = 4; lv.needsUpdate = true; LEAF.map = lv; step();
-    await Promise.all(models); ART.ok = true;
+    await Promise.all(models); Object.assign(raw, late); ART.ok = true;
   } catch (e) { console.warn('Detailed art did not load, using the simple models.', e); }
 }
 

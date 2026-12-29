@@ -18,7 +18,15 @@ export function noise(x, z) {
 }
 export function fbm(x, z, o = 4) { let a = 0.5, s = 0, n = 0; for (let i = 0; i < o; i++) { s += a * noise(x, z); n += a; a *= 0.5; x = x * 2.03 + 17.1; z = z * 2.03 + 9.7; } return s / n; }
 
-export const SIZE = 460, SEG = 230, CELL = SIZE / SEG, BOUND = 188;
+export const SIZE = 660, SEG = 330, CELL = SIZE / SEG, BOUND = 288;
+/** The valley as it first was. Its trees are still laid out on the old ground, so older saves and their numbers hold. */
+const OLD = 460, OLDSEG = 230;
+/** Out past the old valley: places worth the walk. */
+export const PLACES = [
+  { id: 'mere', kind: 'ruin', n: 'The drowned chapel', x: -205, z: 62, r: 11 }, { id: 'watch', kind: 'ruin', n: 'The broken watch', x: 226, z: 112, r: 12 }, { id: 'stones', kind: 'ruin', n: 'The king’s stones', x: -222, z: -218, r: 12 },
+  { id: 'cut', kind: 'camp', n: 'The cutthroats’ camp', x: -140, z: 226, r: 17 }, { id: 'pike', kind: 'camp', n: 'The deserters’ camp', x: 222, z: -196, r: 17 }, { id: 'wolf', kind: 'camp', n: 'The wolfshead camp', x: 118, z: 238, r: 17 },
+];
+export const LAKE = { x: -244, z: 74, r: 30 };
 export const SITES = {
   home: { x: 0, z: 0, r: 34, h: 3.2 },
   shrine: { x: 122, z: -34, r: 15, h: 6.5 },
@@ -28,20 +36,31 @@ export const SITES = {
 export const riverX = z => 64 + 14 * Math.sin(z * 0.025);
 export const roadX = z => 9 * Math.sin(z * 0.045) * smooth(0, -30, z) * smooth(-118, -92, z);
 
-function rawHeight(x, z) {
+function rawHeight(x, z, old) {
   let h = 1.4 + Math.pow(fbm(x * 0.013 + 40, z * 0.013 + 12, 5), 1.7) * 17;
   const road = smooth(9, 2, Math.abs(x - roadX(z))) * (z < 0 && z > -150 ? 1 : 0);
   h = lerp(h, 1.4 + Math.pow(fbm(roadX(z) * 0.013 + 40, z * 0.013 + 12, 2), 1.7) * 15, road * 0.7);
   for (const k in SITES) { const s = SITES[k]; const d = Math.hypot(x - s.x, z - s.z); h = lerp(s.h, h, smooth(s.r * 0.85, s.r * 1.9, d)); }
   const edge = Math.max(Math.abs(x), Math.abs(z)) + (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 26;
-  h += smooth(184, 232, edge) * (34 + fbm(x * 0.045 + 7, z * 0.045, 4) * 46);
+  const in0 = old ? 184 : 284, wet = old ? 190 : 290;
+  if (!old) { const out = smooth(186, 200, Math.max(Math.abs(x), Math.abs(z))); h += out * smooth(0.5, 0.78, fbm(x * 0.011 + 90, z * 0.011 + 33, 3)) * 20; for (const s of PLACES) h = lerp(5.5, h, smooth(s.r, s.r * 2, Math.hypot(x - s.x, z - s.z))); h = lerp(-2.6, h, smooth(LAKE.r * 0.62, LAKE.r * 1.25, Math.hypot(x - LAKE.x, z - LAKE.z) + (noise(x * 0.09, z * 0.09) - 0.5) * 7)); }
+  h += smooth(in0, in0 + 48, edge) * (34 + fbm(x * 0.045 + 7, z * 0.045, 4) * 46);
   const rd = Math.abs(x - riverX(z));
-  h = lerp(h, -0.95, smooth(15, 5.5, rd) * smooth(208, 190, Math.abs(z)));
+  h = lerp(h, -0.95, smooth(15, 5.5, rd) * smooth(wet + 18, wet, Math.abs(z)));
   return h + (noise(x * 0.35, z * 0.35) - 0.5) * 0.22;
 }
 
 const H = new Float32Array((SEG + 1) * (SEG + 1));
 for (let j = 0; j <= SEG; j++) for (let i = 0; i <= SEG; i++) H[j * (SEG + 1) + i] = rawHeight(i * CELL - SIZE / 2, j * CELL - SIZE / 2);
+
+const H0 = new Float32Array((OLDSEG + 1) * (OLDSEG + 1));
+for (let j = 0; j <= OLDSEG; j++) for (let i = 0; i <= OLDSEG; i++) H0[j * (OLDSEG + 1) + i] = rawHeight(i * CELL - OLD / 2, j * CELL - OLD / 2, true);
+/** The old ground, triangle for triangle. */
+function oldHeight(x, z) {
+  const gx = clamp((x + OLD / 2) / CELL, 0, OLDSEG - 0.001), gz = clamp((z + OLD / 2) / CELL, 0, OLDSEG - 0.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, w = OLDSEG + 1;
+  const a = H0[j * w + i], d = H0[j * w + i + 1], b = H0[(j + 1) * w + i], c = H0[(j + 1) * w + i + 1]; return fx + fz <= 1 ? a + fx * (d - a) + fz * (b - a) : c + (1 - fx) * (b - c) + (1 - fz) * (d - c);
+}
+const oldSlope = (x, z) => Math.hypot(oldHeight(x + 1, z) - oldHeight(x - 1, z), oldHeight(x, z + 1) - oldHeight(x, z - 1)) / 2;
 
 let land = null;
 /** The shape of a foreign shore, far to the east. Null when nobody is abroad. */
@@ -127,21 +146,38 @@ export function buildSky(scene) {
   m.renderOrder = -10; m.frustumCulled = false; scene.add(m); return m;
 }
 
+// Rolling swell. The same sum runs in the water shader, so ships sit on the waves you see
+const ROLL = [[0.1, 0.2, -1, 0.36], [0.18, -0.5, -1, 0.19], [0.32, 0.8, -0.9, 0.09]].map(([k, x, z, a]) => { const l = Math.hypot(x, z); return [k * x / l, k * z / l, a, Math.sqrt(9.81 * k)]; });
+export const sea = { amp: 1, ph: 0 };
+export function swell(x, z, t) { const u = x - 3000, off = z - (10 * Math.sin(u * 0.021 + sea.ph) + 7 * Math.sin(u * 0.049 + sea.ph * 2.3) - 2); let h = 0; for (const [kx, kz, a, w] of ROLL) h += a * Math.sin(kx * u + kz * z - w * t); return h * sea.amp * smooth(2, 70, off); }
+/** A sheet of water that is fine near the eye and coarse far away. It moves with the eye. */
+export function buildSea(scene, water) {
+  const n = 150, g = new THREE.PlaneGeometry(2, 2, n, n); g.rotateX(-Math.PI / 2); const p = g.attributes.position, f = v => Math.sign(v) * (Math.abs(v) * 60 + Math.pow(Math.abs(v), 3.2) * 860); for (let i = 0; i < p.count; i++) { p.setX(i, f(p.getX(i))); p.setZ(i, f(p.getZ(i))); }
+  const m = new THREE.Mesh(g, water.material); m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+}
+const glf = v => v.toFixed(6);
+const SWELL_GLSL = `uniform float uAmp,uSea,uPh,uTime;float offing(vec2 p){return p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);}
+vec3 roll(vec2 p){vec3 r=vec3(0.);float q;${ROLL.map(([x, z, a, w]) => `q=${glf(x)}*p.x+${glf(z)}*p.y-${glf(w)}*uTime;r+=${glf(a)}*vec3(sin(q),${glf(x)}*cos(q),${glf(z)}*cos(q));`).join('')}return r*uAmp*smoothstep(2.,70.,offing(p));}`;
+
 export function buildWater(scene) {
   const g = new THREE.PlaneGeometry(SIZE, SIZE, 1, 1); g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, uniforms: { ...skyU, uEye: eye, uFog: { value: 0.006 }, uSea: { value: 0 }, uPh: { value: 0 } },
-    vertexShader: 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
-    fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uTime,uNight,uFog,uSea,uPh;${NOISE_GLSL}
+    transparent: true, uniforms: { ...skyU, uEye: eye, uFog: { value: 0.006 }, uSea: { value: 0 }, uPh: { value: 0 }, uAmp: { value: 1 }, uBoat: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, 0, 0)) } },
+    vertexShader: SWELL_GLSL + 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);if(uSea>.5)p.y+=roll(p.xz-vec2(3000.,0.)).x;w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
+    fragmentShader: `varying vec3 w;uniform vec3 uTop,uHor,uSun,uGlow,uEye;uniform float uNight,uFog;uniform vec4 uBoat[10];${SWELL_GLSL}${NOISE_GLSL}
     void main(){vec2 p=w.xz-vec2(uSea*3000.,0.);vec2 f=vec2(0.,uTime*.9);
     float a=vn(p*1.1+f),b=vn(p*2.3+f*1.4+4.),a2=vn(p*1.1+f+vec2(.25,0.)),b2=vn(p*2.3+f*1.4+4.+vec2(0.,.25));
     if(uSea>.5){float s1=vn(p*.16+f*.35),s2=vn(p*.16+f*.35+vec2(.12,0.)),s3=vn(p*.16+f*.35+vec2(0.,.12));a+=(s1-s2)*3.;b+=(s1-s3)*3.;}
-    vec3 n=normalize(vec3((a-a2)*.9,1.,(b-b2)*.9));vec3 v=normalize(uEye-w);float fr=.08+.92*pow(1.-max(dot(n,v),0.),4.);
+    vec3 rl=uSea>.5?roll(p):vec3(0.);vec3 n=normalize(vec3((a-a2)*.9-rl.y*1.4,1.,(b-b2)*.9-rl.z*1.4));vec3 v=normalize(uEye-w);float fr=.08+.92*pow(1.-max(dot(n,v),0.),4.);
     float rd=abs(w.x-(64.+14.*sin(w.z*.025)));if(uSea>.5){float off=p.y-(10.*sin(p.x*.021+uPh)+7.*sin(p.x*.049+uPh*2.3)-2.);rd=p.y>200.||abs(p.x)>226.?0.:11.-off*.45+sin(uTime*.7+p.x*.08)*.6;}
     float bank=smoothstep(4.5,10.5,rd+vn(p*.7)*1.4);
     vec3 deep=mix(vec3(.03,.13,.15),vec3(.11,.24,.2),bank)*(.35+.65*(1.-uNight));vec3 c=mix(deep,mix(uHor,uTop,.35),fr);
     vec3 r=reflect(-v,n);c+=uGlow*pow(max(dot(r,uSun),0.),140.)*2.5;
     float foam=smoothstep(.62,.85,vn(p*2.+f*1.1)*bank+bank*.25);c=mix(c,(uHor+.25)*(1.-uNight*.6),foam*.45);
+    if(uSea>.5){c+=vec3(.02,.09,.08)*smoothstep(.1,.6,rl.x)*(1.-uNight*.8);float cap=smoothstep(.42,.72,rl.x+(vn(p*.9+f*.6)-.5)*.5)*smoothstep(.38,.66,fb(p*.8+f*.4))*smoothstep(.7,1.3,uAmp);float wk=0.;
+    for(int i=0;i<10;i++){vec4 q=uBoat[i];if(q.w<.3)continue;vec2 e=p-q.xy;float cs=cos(q.z),sn=sin(q.z),lz=e.x*sn+e.y*cs,lx=e.x*cs-e.y*sn;if(lz>10.||lz<-70.||abs(lx)>26.)continue;float back=8.-lz,arm=2.+back*.2,life=smoothstep(72.,0.,back)*min(1.,q.w/6.);
+    wk+=life*(smoothstep(1.6+back*.03,0.,abs(abs(lx)-arm))*step(0.,back)*.8+smoothstep(2.6,.4,abs(lx))*step(14.,back)*.75);wk+=smoothstep(3.6,2.4,abs(lx))*step(abs(lz),7.5)*min(1.,q.w/5.)*.35;}
+    float br=smoothstep(.3,.62,fb(p*1.3+f*.5)),fo=clamp(cap*.7+wk*(.25+.75*br),0.,1.);c=mix(c,(uHor*.5+.62)*(1.-uNight*.7),fo*.8);}
     float d=length(uEye-w);c=mix(c,uHor,1.-exp(-d*d*uFog*uFog));gl_FragColor=vec4(c,mix(.9,.66,bank));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -165,12 +201,13 @@ function sway(mat, amount, fade) {
   return mat;
 }
 
-export const open = (x, z, pad = 0) => {
-  if (Math.abs(x) > 184 || Math.abs(z) > 184) return false;
+export const open = (x, z, pad = 0, old = false) => {
+  const lim = old ? 184 : 280; if (Math.abs(x) > lim || Math.abs(z) > lim) return false;
+  if (!old) { if (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.3 + pad) return false; for (const s of PLACES) if (Math.hypot(x - s.x, z - s.z) < s.r + pad) return false; }
   if (Math.abs(x - riverX(z)) < 13 + pad) return false;
   if (z < 0 && z > -150 && Math.abs(x - roadX(z)) < 5 + pad) return false;
   for (const k in SITES) if (Math.hypot(x - SITES[k].x, z - SITES[k].z) < SITES[k].r * (k === 'home' ? 0.86 : 0.95) + pad) return false;
-  return slopeAt(x, z) < 0.75;
+  return (old ? oldSlope : slopeAt)(x, z) < 0.75;
 };
 
 export function buildGrass(scene) {
@@ -190,9 +227,9 @@ export function buildGrass(scene) {
   const mat = sway(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }), '.12', true);
   const fb = new Builder(); fb.box(0.012, 0.36, 0.012, 0x4a5a3a, { y: 0.18 }); for (let i = 0; i < 5; i++) fb.box(0.05, 0.012, 0.03, 0xffffff, { x: Math.cos(i * 1.257) * 0.035, z: -Math.sin(i * 1.257) * 0.035, y: 0.37, ry: i * 1.257, rz: 0.35 }); fb.ball(0.02, 0xd8c060, { y: 0.375 }); const fg = fb.geometry(); // wildflowers
   const chunks = [], CH = 24, M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  for (let cx = -192; cx < 192; cx += CH) for (let cz = -192; cz < 192; cz += CH) {
-    const list = [];
-    for (let i = 0; i < (ART.ok && !ART.touch ? 1900 : 620); i++) {
+  for (let cx = -288; cx < 288; cx += CH) for (let cz = -288; cz < 288; cz += CH) {
+    const list = [], outer = cx < -192 || cx >= 192 || cz < -192 || cz >= 192;
+    for (let i = 0; i < (ART.ok && !ART.touch ? 1900 : 620) * (outer ? 0.6 : 1); i++) {
       const x = cx + r() * CH, z = cz + r() * CH, y = heightAt(x, z);
       if (y < 0.7 || slopeAt(x, z) > 0.8 || Math.hypot(x, z) < 13 + r() * 5 || ashAt(x, z) > 0.35 || (z < 0 && z > -150 && Math.abs(x - roadX(z)) < 2.8)) continue;
       const n = fbm(x * 0.04, z * 0.04, 3); if (r() > 0.35 + n) continue; list.push([x, y, z, n]);
@@ -265,19 +302,23 @@ export class Nodes {
     [[27, -14], [30, -10.5], [31, -15.5], [-24, -26], [-27, -23.5]].forEach(p => put('stone', 'stone', ...p, 1));
     [[-36, -20], [-39, -16.5], [-40, -21.5], [40, -36]].forEach(p => put('gold', 'gold', ...p, 1));
     for (let i = 0; i < 9000 && this.list.length < 1150; i++) {
-      const x = (r() - 0.5) * 368, z = (r() - 0.5) * 368; if (!open(x, z)) continue;
+      const x = (r() - 0.5) * 368, z = (r() - 0.5) * 368; if (!open(x, z, 0, true)) continue;
       const n = fbm(x * 0.022 + 5, z * 0.022 + 80, 3), ash = ashAt(x, z);
       if (r() > smooth(0.4, 0.62, n) * 1.1 + 0.05) continue; if (!far(x, z, 2.7)) continue;
-      const kind = ash > 0.3 ? 'dead' : fbm(x * 0.012, z * 0.012 + 50, 2) > 0.52 || heightAt(x, z) > 9 ? 'pine' : r() < 0.25 ? 'birch' : 'oak';
+      const kind = ash > 0.3 ? 'dead' : fbm(x * 0.012, z * 0.012 + 50, 2) > 0.52 || oldHeight(x, z) > 9 ? 'pine' : r() < 0.25 ? 'birch' : 'oak';
       put('tree', kind + (r() < 0.5 ? 0 : 1), x, z, 0.85 + r() * 0.65);
     }
-    let c = 0; for (let i = 0; i < 4000 && c < 74; i++) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!open(x, z, 2) || Math.hypot(x, z) < 48 || !far(x, z, 4)) continue; const k = r(); const t = k < 0.45 ? 'bush' : k < 0.78 ? 'stone' : 'gold'; put(t, t, x, z, 1); c++; }
+    let c = 0; for (let i = 0; i < 4000 && c < 74; i++) { const x = (r() - 0.5) * 340, z = (r() - 0.5) * 340; if (!open(x, z, 2, true) || Math.hypot(x, z) < 48 || !far(x, z, 4)) continue; const k = r(); const t = k < 0.45 ? 'bush' : k < 0.78 ? 'stone' : 'gold'; put(t, t, x, z, 1); c++; }
     // Iron came later, so it goes last: older saves count nodes by number
-    { const q = rng(555); c = 0; for (const [x, z] of [[-31, -30], [36, -27], [-44, 12], [33, 30], [-30, 38]]) if (far(x, z, 3.2)) { put('iron', 'iron', x, z, 1); c++; } for (let i = 0; i < 4000 && c < 22; i++) { const x = (q() - 0.5) * 330, z = (q() - 0.5) * 330; if (!open(x, z, 2) || Math.hypot(x, z) < 46 || !far(x, z, 4.5)) continue; put('iron', 'iron', x, z, 1); c++; } }
+    { const q = rng(555); c = 0; for (const [x, z] of [[-31, -30], [36, -27], [-44, 12], [33, 30], [-30, 38]]) if (far(x, z, 3.2)) { put('iron', 'iron', x, z, 1); c++; } for (let i = 0; i < 4000 && c < 22; i++) { const x = (q() - 0.5) * 330, z = (q() - 0.5) * 330; if (!open(x, z, 2, true) || Math.hypot(x, z) < 46 || !far(x, z, 4.5)) continue; put('iron', 'iron', x, z, 1); c++; } }
 
     // Empty places kept for finds: ore and berries that turn up somewhere new. Last in the list, so saves still count right
     this.goal = {}; this.camp = 17; for (const n of this.list) this.goal[n.type] = (this.goal[n.type] || 0) + 1; this.base = this.list.length; const near5 = this.list.filter(n => n.type === 'iron').slice(0, 5); for (const n of this.list) n.start = n.id < this.camp || near5.includes(n);
     for (const t of ['bush', 'stone', 'gold', 'iron']) for (let i = 0; i < this.goal[t]; i++) { const n = { id: this.list.length, type: t, geo: t, x: 0, z: -900, y: -50, s: 1, rot: r() * 6.28, amount: 0, r: RAD[t], tint: 0.82 + r() * 0.34, spare: true, hidden: false }; this.list.push(n); (groups[t + '|spare'] ||= []).push(n); }
+
+    // The outer land. Its trees and spare ore come after everything older, so nothing older changes its number
+    { const q = rng(9091); let t = 0; for (let i = 0; i < 12000 && t < 1050; i++) { const x = (q() - 0.5) * 560, z = (q() - 0.5) * 560; if (Math.max(Math.abs(x), Math.abs(z)) < 186 || !open(x, z)) continue; const n = fbm(x * 0.022 + 5, z * 0.022 + 80, 3); if (q() > smooth(0.38, 0.6, n) * 1.1 + 0.06 || !far(x, z, 2.7)) continue; const kind = fbm(x * 0.012, z * 0.012 + 50, 2) > 0.5 || heightAt(x, z) > 9 ? 'pine' : q() < 0.25 ? 'birch' : 'oak'; put('tree', kind + (q() < 0.5 ? 0 : 1), x, z, 0.85 + q() * 0.75); t++; } this.goal.tree += t; }
+    this.rich = {}; for (const [t, k] of [['bush', 14], ['stone', 14], ['gold', 9], ['iron', 9]]) { this.rich[t] = k; for (let i = 0; i < k; i++) { const n = { id: this.list.length, type: t, geo: t, x: 0, z: -900, y: -50, s: 1.35, rot: r() * 6.28, amount: 0, r: RAD[t] * 1.3, tint: 0.9 + r() * 0.3, spare: true, rich: true, hidden: false }; this.list.push(n); (groups[t + '|spare'] ||= []).push(n); } }
 
     if (ART.ok) return this.detailed(groups);
     this.geos = { bush: bushGeo(), stone: rockGeo('stone'), gold: rockGeo('gold') }; this.geos.iron = this.geos.stone;
@@ -337,7 +378,7 @@ export class Nodes {
     if (n.amount <= 0) { n.mesh.setMatrixAt(n.i, new THREE.Matrix4().compose(new THREE.Vector3(n.x, n.y - 0.08, n.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), n.rot), new THREE.Vector3(n.s, n.s, n.s))); n.mesh.instanceMatrix.needsUpdate = true; }
     n.amount = amount; n.claims = 0;
   }
-  full(n) { return AMOUNT[n.type]; }
+  full(n) { return AMOUNT[n.type] * (n.rich ? 3 : 1); }
   update(dt) { if (this.art) this.follow(); for (const f of this.falling) { f.t += dt; const a = Math.min(1.5, f.t * f.t * 1.1); f.piv.quaternion.setFromAxisAngle(f.ax, a); if (f.t > 2.6) f.piv.position.y -= dt * 1.2; if (f.t > 4.2) { this.scene.remove(f.piv); f.done = 1; } } this.falling = this.falling.filter(f => !f.done); }
 }
 

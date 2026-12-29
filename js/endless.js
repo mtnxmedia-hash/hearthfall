@@ -84,8 +84,8 @@ export function endless(q) {
   const share = (n, a) => { const o = {}; let left = n; for (const [k, p] of a) { const c = Math.min(left, Math.round(n * p)); if (c > 0) { o[k] = c; left -= c; } } const k0 = a[0][0]; if (left > 0) o[k0] = (o[k0] || 0) + left; return o; };
   /** A force that fits how strong you are and how far the story has come. */
   function force(m, land, big, boss) {
-    const n = clamp(Math.round((3.5 + S.n * 0.28 + q.troops() * 0.42 + q.towers() * 0.6) * m * S.ease * (q.more?.() ?? 1)), 2, 22), deep = S.n; if (land) return { o: share(n, [['natfoot', 0.5], ['natbow', 0.3], ['nataxe', 0.2]]), v: landIx(land) * 2 };
-    const o = share(n, [['raider', 0.44], ['ashbow', 0.2], ['shield', 0.12], ['berserker', 0.12], ...(deep > 2 ? [['firebrand', 0.07]] : []), ...(deep > 1 ? [['brute', 0.08]] : [])]); if (deep > 3 && !boss && n > 6) o.captain = 1; if (big) { o.ashram = 1; if (deep > 8) o.ashmangonel = 1; } return { o };
+    const n = clamp(Math.round((3.5 + S.n * 0.28 + q.troops() * 0.42 + q.towers() * 0.6) * m * S.ease * (q.more?.() ?? 1)), 2, 22), deep = S.n; const gun = q.powder?.(); if (land) return { o: gun ? { ...share(n, [['natfoot', 0.42], ['natgun', 0.24], ['natbow', 0.14], ['nataxe', 0.2]]), ...(big ? { natcannon: 1 } : {}) } : share(n, [['natfoot', 0.5], ['natbow', 0.3], ['nataxe', 0.2]]), v: landIx(land) * 2 };
+    const o = share(n, [['raider', 0.44], ['ashbow', gun ? 0.08 : 0.2], ...(gun ? [['ashgun', 0.14]] : []), ['shield', 0.12], ['berserker', 0.12], ...(deep > 2 ? [['firebrand', 0.07]] : []), ...(deep > 1 ? [['brute', 0.08]] : [])]); if (deep > 3 && !boss && n > 6) o.captain = 1; if (big) { o.ashram = 1; if (deep > 8) o[gun ? 'natcannon' : 'ashmangonel'] = 1; } return { o };
   }
   const tough = () => 1 + Math.min(40, S.n) * 0.018;
   function place(c, x, z, spread, guard) { for (const k in c.o) for (let i = 0; i < c.o[k]; i++) { const u = q.enemy(k, x, z, spread, guard, c.v === undefined ? {} : { v: c.v + (Math.random() < 0.5 ? 1 : 0) }); u.sg = u.saga = 1; if (!u.mach) u.max = u.hp = Math.round(u.max * tough()); run.total++; } }

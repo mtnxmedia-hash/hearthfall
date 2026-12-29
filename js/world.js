@@ -396,12 +396,12 @@ export function setSky(t, sun, hemi, fog) {
   const mix = (o, n) => o.copy(ca.setHex(A[n])).lerp(cb.setHex(B[n]), k);
   mix(skyU.uTop.value, 1); mix(skyU.uHor.value, 2); mix(skyU.uGlow.value, 3);
   const a = (t - 0.25) * Math.PI * 2, s = skyU.uSun.value.set(Math.cos(a) * 0.85, Math.sin(a), 0.45).normalize();
-  const day = smooth(-0.08, 0.22, s.y), night = 1 - smooth(-0.2, 0.02, s.y); skyU.uNight.value = night;
+  const day = smooth(-0.08, 0.22, s.y), night = 1 - smooth(-0.34, 0.03, s.y); skyU.uNight.value = night;
   const d = night > 0.5 ? new THREE.Vector3(-s.x, Math.max(-s.y, 0.35), -s.z).normalize() : s.clone().setY(Math.max(s.y, 0.12)).normalize();
   sun.color.copy(skyU.uGlow.value).lerp(cb.setHex(0xfff3e0), day * 0.6); if (night > 0.5) sun.color.setHex(0x8fa9e0);
-  sun.intensity = night > 0.5 ? 0.75 * smooth(0.5, 1, night) : 3.1 * smooth(-0.1, 0.25, s.y);
+  sun.intensity = night > 0.5 ? 1.35 * smooth(0.5, 1, night) : 3.1 * smooth(-0.1, 0.25, s.y);
   hemi.color.copy(skyU.uTop.value).lerp(skyU.uHor.value, 0.55); hemi.groundColor.setHex(0x55503c); hemi.intensity = 1.35 + night * 2.1 + smooth(0.35, 0, Math.abs(s.y)) * 0.7;
   fog.color.copy(skyU.uHor.value); sunU.dir.value.copy(d); sunU.col.value.copy(sun.color).multiplyScalar(sun.intensity * 0.5);
-  if (ART.ok) hemi.intensity *= 0.3; // the sky itself lights the scene now
+  if (ART.ok) hemi.intensity *= 0.3 + 0.75 * (1 - smooth(-0.05, 0.4, s.y)); // the sky itself lights the scene now
   return { dir: d, night };
 }

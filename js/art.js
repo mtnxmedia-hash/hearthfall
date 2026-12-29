@@ -11,9 +11,9 @@ const breathe = () => new Promise(r => setTimeout(r));
 export async function loadArt(say) {
   try {
     info = await (await fetch('assets/textures.json')).json();
-    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 5, step = () => say(++done / all);
+    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 7, step = () => say(++done / all);
     const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1, 0, 0, -1, 0, N); // image up is +v
-    const models = ['life', 'build', 'world', 'boats'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
+    const models = ['life', 'build', 'world', 'boats', 'powder', 'caves'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
     const pics = info.flatMap((_, i) => [['c', alb], ['n', nor]].map(([s, to]) => pic(`assets/${String(i).padStart(2, '0')}_${s}.jpg`).then(im => ({ im, i, to }))));
     for (const p of pics) { const { im, i, to } = await p; g.drawImage(im, 0, 0, N, N); to.set(g.getImageData(0, 0, N, N).data, N * N * 4 * i); step(); await breathe(); }
     const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, N, N, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ART.touch ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
@@ -76,12 +76,13 @@ export const LEAF = leafMat(false), LEAF_FAR = leafMat(true);
 export const leafReady = () => { LEAF_FAR.map = LEAF.map; };
 
 /** The ground: grass, path, leaf litter, ash and rock blended by weight, with the taller grain winning at the seams. */
+export const winterU = { value: 0 };
 export function groundMat() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uAlb, uNor });
+    Object.assign(s.uniforms, { uAlb, uNor, uWinter: winterU });
     s.vertexShader = 'attribute vec4 aW;attribute float aSnow;varying vec4 vW;varying float vS;varying vec3 vP,vG;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=aW;vS=aSnow;vP=position;vG=normal;');
-    s.fragmentShader = `varying vec4 vW;varying float vS;varying vec3 vP,vG;uniform sampler2DArray uAlb,uNor;vec3 aN;
+    s.fragmentShader = `varying vec4 vW;varying float vS;varying vec3 vP,vG;uniform sampler2DArray uAlb,uNor;uniform float uWinter;vec3 aN;
     float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}
     void lay(vec2 p,float l,float t,out vec3 c,out vec3 n){vec2 a=p/t,b=(mat2(.8,.6,-.6,.8)*p)/(t*1.6)+.37;float k=smoothstep(.35,.65,gn(p*.23+l));c=mix(texture(uAlb,vec3(a,l)).rgb,texture(uAlb,vec3(b,l)).rgb,k);n=mix(texture(uNor,vec3(a,l)).rgb,texture(uNor,vec3(b,l)).rgb,k);}\n` + s.fragmentShader
       .replace('#include <map_fragment>', `vec2 gp=vP.xz;vec3 c0,c1,n0,n1,C,Nn;lay(gp,12.,1.35,C,Nn);float br=(gn(gp*2.1)+gn(gp*6.3)*.6-.8)*.55;
@@ -89,7 +90,7 @@ export function groundMat() {
       if(vW.y>.01){lay(gp,14.,2.,c1,n1);float k=smoothstep(.34,.66,vW.y+br*.8*(1.-abs(vW.y*2.-1.)));C=mix(C,c1,k);Nn=mix(Nn,n1,k);}
       if(vW.z>.01){lay(gp,15.,2.6,c1,n1);float k=smoothstep(.36,.64,vW.z+br*.6*(1.-abs(vW.z*2.-1.)));C=mix(C,c1,k);Nn=mix(Nn,n1,k);}
       if(vW.w>.01){vec3 w=pow(abs(normalize(vG)),vec3(4.));w/=w.x+w.y+w.z;vec3 q=vP/6.5;c1=texture(uAlb,vec3(q.yz,5.)).rgb*w.x+texture(uAlb,vec3(q.xz,5.)).rgb*w.y+texture(uAlb,vec3(q.yx,5.)).rgb*w.z;c1*=.65+.7*texture(uAlb,vec3((abs(vG.x)>abs(vG.z)?vP.yz:vP.yx)/31.,5.)).g*2.;n1=texture(uNor,vec3((abs(vG.x)>abs(vG.z)?q.yz:q.yx),5.)).rgb;c1=mix(c1,texture(uAlb,vec3(vec2(vP.x+vP.z*.7,vP.y*.8+vP.z*.5)/17.,5.)).rgb,.25+.5*gn(vP.xz*.07+vP.y*.09));float k=smoothstep(.36,.64,vW.w+br*.7*(1.-abs(vW.w*2.-1.)));C=mix(C,c1,k);Nn=mix(Nn,n1,k);}
-      C=mix(C,vec3(.82,.86,.92),smoothstep(.3,.7,vS+br*.5*vS));aN=Nn;C*=.86+.28*gn(gp*.6);diffuseColor.rgb*=C;`)
+      C=mix(C,vec3(.82,.86,.92),smoothstep(.3,.7,max(vS+br*.5*vS,uWinter*(.62+br*.5)*(1.-vW.w*.5)*smoothstep(.15,.7,vP.y))));aN=Nn;C*=.86+.28*gn(gp*.6);diffuseColor.rgb*=C;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=aN.b;')
       .replace('#include <normal_fragment_maps>', `{float fk=1.-smoothstep(30.,110.,length(vViewPosition));vec2 k=(aN.xy*2.-1.)*fk*1.15;vec3 X=normalize((viewMatrix*vec4(1.,0.,0.,0.)).xyz),Z=normalize((viewMatrix*vec4(0.,0.,1.,0.)).xyz);normal=normalize(normal+X*k.x+Z*k.y);}`);
   };
@@ -98,7 +99,7 @@ export function groundMat() {
 
 // ---- People: parts from Blender, coloured and merged per look, then moved by a small skeleton ----
 const PARTS = L => {
-  const p = ['face', 'legs', 'hands', ...(L.bare ? ['bare', 'barearms'] : ['tunic', 'sleeves'])];
+  const p = ['face', 'legs', 'hands', ...(L.bare ? ['bare', 'barearms'] : ['tunic', L.fur ? 'barearms' : 'sleeves'])];
   if (L.helm) p.push({ kettle: 'kettle', hood: 'hood', great: 'great', horn: 'horn', mask: 'mask', crown: 'crown' }[L.helm]);
   if (L.style && !['kettle', 'hood', 'great', 'horn', 'mask'].includes(L.helm)) { if (L.helm !== 'crown' || L.style === 'beard') p.push(L.style); if (L.style === 'beard' && !L.helm) p.push('short'); }
   if (L.helm === 'kettle' || L.helm === 'horn') { if (L.v % 3 === 0) p.push('beard'); }
@@ -116,9 +117,9 @@ export function lookGeo(L, low) {
     const P = g.attributes.position.array, U = g.attributes.uv.array, C = g.attributes.color.array, Y = g.attributes.aLay.array, S = g.userData.slot, B = g.userData.bones, N = g.attributes.normal, n = N.count, I = g.index.array;
     for (let i = 0; i < n; i++) {
       const j = o + i, y = P[i * 3 + 1], head = B[i * 3] === 9 || (B[i * 3 + 1] === 9 && B[i * 3 + 2] > 128), fat = head ? 1 : f; pos[j * 3] = P[i * 3] * fat; pos[j * 3 + 1] = y - 0.024 * (B[i * 3] === 9 ? 1 : B[i * 3 + 1] === 9 ? B[i * 3 + 2] / 255 : 0); pos[j * 3 + 2] = P[i * 3 + 2] * (head ? 1 : 1 + (f - 1) * 1.2);
-      nor[j * 3] = N.getX(i); nor[j * 3 + 1] = N.getY(i); nor[j * 3 + 2] = N.getZ(i); let s = S[i], l = Y[i]; const steelLegs = s === 2 && L.mail; if (s === 5 && hide) l = layerOf('leather'); if (steelLegs || (s === 1 && k === 'sleeves' && L.mail)) l = mail;
+      nor[j * 3] = N.getX(i); nor[j * 3 + 1] = N.getY(i); nor[j * 3 + 2] = N.getZ(i); let s = S[i], l = Y[i]; const steelLegs = s === 2 && L.mail; if (s === 5 && hide) l = layerOf('leather'); if (L.fur && (s === 1 || s === 6) && l === layerOf('wool')) l = layerOf(s === 6 ? 'hair' : 'leather'); if (L.fur && s === 2) l = layerOf('leather'); if (steelLegs || (s === 1 && k === 'sleeves' && L.mail)) l = mail;
       const m = info[l].mean, h = s ? hue[s] : null; for (let q = 0; q < 3; q++) { let v = C[i * 3 + q] / 255; v = v * v * 2.5; if (h) v *= (l === mail ? 0.55 * m[q] : h[q] * (s === 5 && info[l].metal ? 0.72 : 1)) / m[q]; col[j * 3 + q] = Math.min(255, Math.sqrt(Math.min(1, v / 2.5)) * 255 + 0.5); }
-      const cloth = l === layerOf('wool') ? 2.3 : 1; uv[j * 2] = U[i * 2] * (l === mail && Y[i] !== mail ? 5.7 : cloth); uv[j * 2 + 1] = U[i * 2 + 1] * (l === mail && Y[i] !== mail ? 5.7 : cloth); lay[j] = l;
+      const cloth = l === layerOf('wool') ? 2.3 : 1; uv[j * 2] = U[i * 2] * (l === mail && Y[i] !== mail ? 5.7 : cloth); uv[j * 2 + 1] = U[i * 2 + 1] * (l === mail && Y[i] !== mail ? 5.7 : cloth); lay[j] = l; if (L.fur && l === layerOf('hair') && s === 6) { const q = uv[j * 2]; uv[j * 2] = uv[j * 2 + 1]; uv[j * 2 + 1] = q; }
       const w = B[i * 3 + 2] / 255; si[j * 4] = B[i * 3]; si[j * 4 + 1] = B[i * 3 + 1]; sw[j * 4] = 1 - w; sw[j * 4 + 1] = w;
     }
     for (let i = 0; i < I.length; i++) ix[io + i] = I[i] + o; o += n; io += I.length;

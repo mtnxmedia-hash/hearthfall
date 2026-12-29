@@ -116,7 +116,7 @@ function SIMPLE(n) {
   if (n.endsWith('ship')) return b => { const L = n === 'ship' ? 15 : 18, w = n === 'ship' ? 4.4 : 5; b.box(w, 0.1, L * 0.8, 0x7c5634, { y: 1.25 }); for (const s of [-1, 1]) b.box(0.2, 2.6, L * 0.8, WOOD, { x: s * w / 2, y: 0.8 }); for (const s of [-1, 1]) b.box(w, 2.6, 0.2, WOOD, { y: 0.8, z: s * L * 0.4 }); b.cyl(0.18, 0.26, 11, 8, DARK, { y: 6.4, z: 0.6 }); };
   if (n.startsWith('hallx')) return b => { for (const s of [-1, 1]) { b.cyl(0.06, 0.08, 5, 6, DARK, { x: s * 5.4, y: 2.5, z: 3.6 }); b.box(1.5, 0.95, 0.04, BLUE, { x: s * 5.4 + 0.8, y: 4.4, z: 3.6 }); } };
   if (MODELS[n.replace(/\d$/, '')] && !/^(wall|gate|keep|tower)/.test(n)) return MODELS[n.replace(/\d$/, '')];
-  const c = [WOOD, WOOD, STONE, 0x6b6f74][+(/\d/.exec(n) || [1])[0]] ?? WOOD;
+  const c = [WOOD, WOOD, STONE, 0x6b6f74, 0x8f5a45][+(/\d/.exec(n) || [1])[0]] ?? WOOD;
   if (n.startsWith('wall')) { const L = +n.split('_')[1] * 1.05; return b => b.box(L, 4.4, 0.6, c, { y: 0.9 }); } if (n.startsWith('post')) return b => b.box(0.9, 5, 0.9, c, { y: 1.2 });
   if (n.startsWith('gate')) return b => { for (const s of [-1, 1]) b.box(0.6, 6, 0.8, c, { x: s * 1.9, y: 1.8 }); b.box(4.4, 0.6, 0.8, c, { y: 4 }); }; if (n.startsWith('leaf')) return b => b.box(1.58, 3.7, 0.14, WOOD, { x: 0.79, y: 1.6 });
   if (n.startsWith('tower')) return MODELS.tower; if (n.startsWith('keep')) return MODELS.keep; return b => { b.box(3.8, 2.6, 2.8, WOOD, { y: 1.5, z: -1.4 }); b.box(2, 0.15, 6, WOOD, { y: 0.75, z: 3.3 }); };
@@ -140,11 +140,19 @@ export function recolour(g, col, warm) {
 }
 // Soldiers of other countries. v counts countries in twos: which country, then which of two faces
 export const NATION = { list: [] };
+/** The stone ages dress everyone in hide and fur. */
+export const ERA = { dawn: false };
+const FUR = [0x6a4c32, 0x80603f, 0x57402c, 0x8f7450, 0x4a3a2e, 0x74553c], pelt = (v, o = {}) => ({ tunic: FUR[v % 6], legs: 0x5a412b, hair: [0x2a1c12, 0x4a2f1c, 0x1d1613, 0x7a4a24][(v >> 1) % 4], skin: SKIN[(v * 3 + (v >> 3)) % 5], style: v % 2 ? 'long' : ['beard', 'long', 'beard', 'short'][(v >> 1) % 4], fur: 1, ...o });
+const EARLY = { villager: v => pelt(v), friend: () => pelt(2, { skin: SKIN[1], cloak: 0x9a7a4c }), rowan: () => pelt(0, { skin: SKIN[0], cloak: 0x7a4030 }) };
 const FACES = { mali: [4, 2], egypt: [1, 2], persia: [1, 0], india: [2, 1], turks: [1, 0], mexica: [1, 2], inca: [1, 2], spain: [0, 1], portugal: [0, 1], rome: [0, 1], byzantium: [0, 1], mongols: [0, 1], china: [0, 3], japan: [0, 3] };
 const nat = v => { const l = NATION.list[(v >> 1) % Math.max(1, NATION.list.length)] || { id: '', col: RED, look: 0 }; return { col: l.col, look: l.look, skin: SKIN[(FACES[l.id] || [3, 0])[v % 2]], hair: l.look === 1 ? [0xb58a4a, 0x7a3a1c][v % 2] : FACES[l.id] ? 0x1d1613 : [0x8a5a2c, 0x3a2618][v % 2] }; };
 export const LOOKS = {
+  zombie: v => ({ tunic: [0x4a4c40, 0x3f4538, 0x5a5244][v % 3], legs: 0x2e2c26, hair: [0x2a2a24, 0x55534a][v % 2], skin: [0x7f8c6c, 0x6f7f68, 0x8c9078][v % 3], style: ['long', 'short', 'beard'][v % 3], fur: 1 }),
+  hunter: v => pelt(v, { weapon: 'flintspear', cloak: FUR[(v + 2) % 6] }), kin: v => pelt(v, { weapon: v % 4 === 1 ? 'club' : 'flintspear', scarf: [0x9c3f22, 0x3f6f78, 0x4a4038][(v - 2) % 3] ?? 0x4a4038 }),
+  una: () => pelt(1, { hair: 0xc4beb2, skin: SKIN[1], style: 'long', cloak: 0x8a7a62 }), kinyou: () => pelt(0, { skin: SKIN[0], style: 'short' }), oska: () => pelt(2, { skin: SKIN[2], style: 'beard', cloak: 0x9c3f22, weapon: 'flintspear' }), neve: () => pelt(3, { skin: SKIN[1], hair: 0x4a2f1c, style: 'bun', cloak: 0x3f6f78 }),
   natfoot: v => { const n = nat(v); return { tunic: n.col, legs: 0x3a332c, hair: n.hair, skin: n.skin, ...(n.look === 1 ? { style: v % 2 ? 'beard' : 'long' } : { helm: n.look === 2 ? 'hood' : 'kettle' }), plate: 0x7a6248, weapon: n.look === 1 ? 'axe' : 'spear', shield: n.col }; },
   natbow: v => { const n = nat(v); return { tunic: n.look === 1 ? 0x5a4a3a : n.col, legs: 0x4a3b2c, hair: n.hair, skin: n.skin, ...(n.look === 1 ? { style: 'beard' } : { helm: 'hood' }), scarf: n.col, weapon: 'bow' }; },
+  natgun: v => { const n = nat(v); return { tunic: n.col, legs: 0x5a5248, hair: n.hair, skin: n.skin, helm: n.look === 1 ? undefined : 'kettle', style: n.look === 1 ? 'beard' : undefined, scarf: 0xd8cdb4, weapon: 'musket' }; },
   nataxe: v => { const n = nat(v); return { tunic: n.col, legs: 0x4a4642, hair: n.hair, skin: n.skin, helm: n.look === 1 ? undefined : 'kettle', style: n.look === 1 ? 'beard' : undefined, plate: 0x8b949c, cloak: n.col, weapon: n.look === 1 ? 'axe' : 'sword', shield: n.col, mail: 1 }; },
   ruler: v => { const n = nat(v); return { tunic: n.col, legs: 0x35302e, hair: n.hair, skin: n.skin, helm: 'crown', style: 'beard', plate: 0xb08a3c, cloak: n.col, weapon: 'greatsword' }; },
   envoy: v => { const n = nat(v); return { tunic: n.col, legs: 0x3a332c, hair: n.hair, skin: n.skin, style: v % 2 ? 'long' : 'short', cloak: 0x3a332c, scarf: n.col }; },
@@ -159,6 +167,8 @@ export const LOOKS = {
   rowan: () => ({ tunic: 0x2c4f86, legs: 0x3a332c, hair: 0x3a2618, skin: SKIN[0], style: 'short', cloak: 0x7a2028 }),
   refugee: () => ({ tunic: 0x7a6a52, legs: 0x4a3b2c, hair: 0x1d1613, skin: SKIN[2], style: 'long', cloak: 0x5c5040 }),
   spear: v => ({ tunic: BLUE, legs: 0x3a332c, hair: 0x3a2618, skin: SKIN[v % 5], helm: 'kettle', plate: 0x7a6248, weapon: 'spear', shield: BLUE }),
+  musket: v => ({ tunic: BLUE, legs: 0xb8ab90, hair: 0x3a2618, skin: SKIN[v % 5], helm: 'kettle', style: v % 3 ? undefined : 'beard', scarf: 0xe0d6c0, weapon: 'musket' }),
+  ashgun: v => ({ tunic: 0x3d3532, legs: 0x2a2422, hair: 0x1d1613, skin: SKIN[v % 5], helm: v % 2 ? 'mask' : 'hood', scarf: RED, weapon: 'musket' }),
   archer: v => ({ tunic: 0x46663c, legs: 0x4a3b2c, hair: 0x3a2618, skin: SKIN[v % 5], helm: 'hood', weapon: 'bow' }),
   knight: v => ({ tunic: BLUE, legs: 0x8b949c, hair: 0, skin: SKIN[v % 5], helm: 'great', plate: 0xaab3ba, weapon: 'sword', shield: BLUE, cloak: BLUE }),
   raider: v => ({ tunic: [0x4a3b35, 0x3d3532, 0x57423a][v % 3], legs: 0x2a2422, hair: 0x1d1613, skin: SKIN[v % 5], helm: v % 2 ? 'mask' : 'horn', scarf: RED, weapon: v % 3 ? 'axe' : 'sword' }),
@@ -177,6 +187,7 @@ export function weapon(b, k, o = {}) { // grip at the origin, blade along -z
   if (k === 'pick') { b.cyl(0.024, 0.028, 0.85, 6, 0x7c5634, { x, z: -0.25, rx: Math.PI / 2 }); for (const s of [-1, 1]) b.cone(0.045, 0.38, 5, 0x9aa3ab, { x, y: s * 0.19 - 0.02, z: -0.6 + 0.04, rx: s > 0 ? 0.2 : Math.PI - 0.2 }); b.box(0.08, 0.1, 0.1, 0x7b8288, { x, z: -0.61 }); }
   if (k === 'hammer') { b.cyl(0.022, 0.026, 0.6, 6, 0x7c5634, { x, z: -0.15, rx: Math.PI / 2 }); b.box(0.11, 0.26, 0.12, 0x7b8288, { x, z: -0.42 }); }
   if (k === 'spear') { b.cyl(0.022, 0.022, 2.3, 6, 0x7c5634, { x, z: -0.35, rx: Math.PI / 2 }); b.cone(0.06, 0.32, 4, 0xc9d1d6, { x, z: -1.64, rx: -Math.PI / 2 }); }
+  if (k === 'musket') { b.cyl(0.015, 0.018, 1.15, 7, 0x5b6066, { x, y: 0.03, z: -0.7, rx: Math.PI / 2 }); b.box(0.045, 0.055, 1.1, 0x7c5634, { x, z: -0.5 }); b.box(0.045, 0.12, 0.32, 0x7c5634, { x, y: -0.05, z: 0.24, rx: -0.16 }); }
   if (k === 'pot') { b.ball(0.13, 0x8a5a3a, { x, z: -0.1 }); b.cyl(0.05, 0.06, 0.08, 7, 0x5a3a26, { x, y: 0.13, z: -0.1 }); b.ball(0.05, 0xffa030, { x, y: 0.2, z: -0.1 }); }
   if (k === 'bow') { for (const s of [-1, 1]) { b.cyl(0.018, 0.024, 0.42, 6, 0x7c4a28, { x, y: s * 0.2, z: -0.035, rx: s * 0.17 }); b.cyl(0.01, 0.018, 0.4, 6, 0x7c4a28, { x, y: s * 0.56, z: 0.06, rx: s * 0.36 }); } b.box(0.04, 0.16, 0.05, 0x3a2618, { x }); }
 }
@@ -211,7 +222,7 @@ function personParts(kind, v) {
 }
 const looks = {};
 function detailed(kind, v) {
-  const key = kind + v % 60, L = { ...LOOKS[kind](v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler' || kind === 'warlord') L.full = 1;
+  const early = ERA.dawn && EARLY[kind], key = (early ? 'e_' : '') + kind + v % 60, L = { ...(early || LOOKS[kind])(v), v }; if (kind === 'berserker') L.bare = 1; if (kind === 'knight') L.full = L.mail = 1; if (kind === 'captain' || kind === 'aldric' || kind === 'ruler' || kind === 'warlord') L.full = 1;
   const g = looks[key] ||= [lookGeo(L), lookGeo(L, true)], o = puppet(g[0], g[1], L.fat || 1), bow = L.weapon === 'bow', hold = k => { const m = new THREE.Mesh(toolGeo(k), SOLID); m.castShadow = true; m.rotation.set(k === 'bow' ? -Math.PI / 2 : 0.12, k === 'bow' ? 0 : Math.PI, 0); return m; };
   if (L.weapon) { o.wep = hold(L.weapon); (bow ? o.handL : o.handR).add(o.wep); o.wepR = !bow; } o.shield = L.shield ? 1 : L.towerShield ? 2 : 0; o.tool = hold('axe'); o.tool.visible = false; o.handR.add(o.tool); return o;
 }
@@ -228,6 +239,7 @@ export function toolGeo(k) { if (ART.ok && geo('w_' + k)) return geo('w_' + k); 
 
 /** Siege machines: side is 'ash' for the enemy. Faces +z like people do. */
 export function machine(kind) {
+  if (ART.ok && kind.endsWith('cannon')) { const root = new THREE.Group(), add = m => { root.add(m); return m; }; add(solid('m_cannon_frame')); const arm = add(solid('m_cannon_arm', 0, 1.06, 0.1)); return { root, arm, wheels: [-1, 1].map(s => add(solid('m_cannon_wheel', s * 0.62, 0.62, 0.1))), gun: 1 }; }
   if (ART.ok) {
     const ram = kind.endsWith('ram'), root = new THREE.Group(), n = `m_${kind}_`, add = m => { root.add(m); return m; }; add(solid(n + 'frame')); const arm = add(solid(n + 'arm', 0, ram ? 1.25 : 0.85, ram ? 0.1 : -0.2)); if (!ram) arm.rotation.x = -1.25;
     const wheels = []; for (const x of [-1, 1]) for (const z of [-1.15, 1.15]) wheels.push(add(solid(n + 'wheel', x, 0.52, z))); return { root, arm, wheels, ram };
@@ -242,6 +254,14 @@ export function machine(kind) {
   mesh(b); const wg = new Builder(); wg.cyl(0.52, 0.52, 0.16, 12, w, { rz: Math.PI / 2 }); wg.cyl(0.14, 0.14, 0.26, 8, 0x5b6066, { rz: Math.PI / 2 }); for (let i = 0; i < 3; i++) wg.box(0.2, 0.96, 0.09, d, { rx: i * 1.05 });
   const wheels = []; for (const x of [-1, 1]) for (const z of [-1.15, 1.15]) wheels.push(mesh(wg, x, 0.52, z)); return { root, arm: a, wheels, ram };
 }
+/** Four-legged beasts: a body and four swinging legs, facing +z. */
+const BEAST = { wolf: ['wolf', 0.1, 0.36, -0.4, 0.68], bear: ['bear', 0.27, 0.55, -0.72, 0.98], lion: ['lion', 0.105, 0.42, -0.48, 0.76], mammoth: ['mam', 0.52, 0.95, -1.15, 1.75] };
+export function beast(kind) {
+  const [n, x, f, r, h] = BEAST[kind === 'packwolf' ? 'wolf' : kind], root = new THREE.Group(), body = new THREE.Group(); root.add(body); let legs;
+  if (ART.ok) { body.add(solid(n + '_body')); legs = [[-x, f], [x, f], [-x, r], [x, r]].map(([a, b]) => { const l = solid(n + '_leg', a, h, b); root.add(l); return l; }); if (kind === 'packwolf') { const c = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 6, 18), new THREE.MeshStandardMaterial({ color: 0x9c3f22, roughness: 0.9 })); c.position.set(0, 0.93, 0.56); c.rotation.x = 0.95; body.add(c); } }
+  else { const b = new Builder(), c = kind === 'mammoth' ? 0x5e3a22 : kind === 'bear' ? 0x4e3828 : 0x77706a; b.ball(h * 0.5, c, { y: h * 1.25, sz: 1.7 }); b.ball(h * 0.3, c, { y: h * 1.5, z: h * 0.95 }); const m = new THREE.Mesh(b.geometry(), MAT); m.castShadow = true; body.add(m); const q = new Builder(); q.cyl(h * 0.13, h * 0.1, h, 6, c, { y: -h / 2 }); const g = q.geometry(); legs = [[-x, f], [x, f], [-x, r], [x, r]].map(([a, z]) => { const l = new THREE.Mesh(g, MAT); l.position.set(a, h, z); root.add(l); return l; }); }
+  return { root, body, legs, quad: 1 };
+}
 export function deer() {
   if (ART.ok) { const root = new THREE.Group(); root.add(solid('d_body')); return { root, legs: [[-0.12, 0.42], [0.12, 0.42], [-0.13, -0.42], [0.13, -0.42]].map(([x, z]) => { const l = solid('d_leg', x, 0.88, z); root.add(l); return l; }) }; }
   const b = new Builder(), c = 0x9a6a3e; b.ball(0.4, c, { y: 1.05, sz: 1.6, sx: 0.75, sy: 0.85 }); b.cyl(0.11, 0.18, 0.7, 7, c, { y: 1.45, z: 0.7, rx: 0.55 }); b.ball(0.16, c, { y: 1.8, z: 0.95, sz: 1.5 }); b.ball(0.06, 0x2a1d14, { y: 1.76, z: 1.17 }); b.ball(0.13, 0xe8dcc0, { y: 1.15, z: -0.62 });
@@ -255,8 +275,8 @@ export function deer() {
 /** First-person arms and held item, attached to the camera. */
 export function viewHand(tool) {
   if (ART.ok) {
-    const g = new THREE.Group(), left = tool === 'bow', a = new THREE.Mesh(viewSkin(left ? 'v_off' : 'v_hand'), SOLID); g.add(a); if (left) a.rotation.x = 0.82;
-    if (tool) { const t = new THREE.Mesh(toolGeo(tool), SOLID); t.name = 'tool'; t.rotation.x = left ? 0 : 0.82; g.add(t); } return g;
+    const g = new THREE.Group(), left = tool === 'bow', gun = tool === 'musket', a = new THREE.Mesh(viewSkin(left ? 'v_off' : 'v_hand'), SOLID); g.add(a); if (left) a.rotation.x = 0.82; if (gun) a.rotation.x = -0.5;
+    if (tool) { const t = new THREE.Mesh(toolGeo(tool), SOLID); t.name = 'tool'; t.rotation.x = left || gun ? 0 : 0.82; g.add(t); } return g;
   }
   const g = new THREE.Group(), b = new Builder(); b.cyl(0.042, 0.06, 0.42, 9, BLUE, { z: 0.27, rx: Math.PI / 2 }); b.cyl(0.047, 0.05, 0.1, 9, 0x5a3f2a, { z: 0.09, rx: Math.PI / 2 }); b.box(0.075, 0.085, 0.1, SKIN[0], { z: 0.005 }); for (let i = 0; i < 4; i++) b.box(0.05, 0.021, 0.045, SKIN[0], { x: -0.02, y: 0.033 - i * 0.022, z: -0.045 }); b.box(0.025, 0.06, 0.03, SKIN[0], { x: 0.035, y: 0.04, z: -0.03, rz: 0.5 });
   const a = new THREE.Mesh(b.geometry(), MAT); g.add(a);
@@ -264,6 +284,9 @@ export function viewHand(tool) {
   return g;
 }
 
+const bareArms = {};
+/** The same hands without sleeves, for people who have not met wool yet. */
+export function armSkin(n, early) { if (!early) return viewSkin(n); if (bareArms[n]) return bareArms[n]; const g = viewSkin(n).clone(), Y = g.attributes.aLay = g.attributes.aLay.clone(), C = g.attributes.color = g.attributes.color.clone(), S = g.userData.slot, i0 = S.indexOf(4); for (let i = 0; i < Y.array.length; i++) if (Y.array[i] === 8) { Y.array[i] = 10; for (let q = 0; q < 3; q++) C.array[i * 3 + q] = C.array[i0 * 3 + q]; } return bareArms[n] = g; }
 function viewSkin(n) { // gives the bare hand its skin colour
   const g = geo(n), S = g.userData.slot, C = g.attributes.color; if (g.userData.done) return g; g.userData.done = 1; const h = new THREE.Color(SKIN[0]).toArray().map(v => v * 0.74), m = [0.604, 0.343, 0.225];
   for (let i = 0; i < S.length; i++) if (S[i] === 4) for (let q = 0; q < 3; q++) C.array[i * 3 + q] = Math.min(255, C.array[i * 3 + q] * Math.sqrt(h[q] / m[q])); for (let i = 0, U = g.attributes.uv.array, Y = g.attributes.aLay.array; i < Y.length; i++) if (Y[i] === 8) { U[i * 2] *= 2.3; U[i * 2 + 1] *= 2.3; }

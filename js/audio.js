@@ -30,7 +30,12 @@ const FX = {
   hit: v => { burst(520, 1, 0.12, 0.6 * v); tone(95, 0.14, 0.4 * v, 'sine', 0.5); }, clang: v => { for (const f of [1240, 1870, 2710]) tone(f * (0.95 + Math.random() * 0.1), 0.3, 0.07 * v, 'triangle'); burst(4200, 2, 0.05, 0.25 * v); },
   bow: v => { tone(190, 0.16, 0.2 * v, 'triangle', 0.5); burst(1700, 1, 0.12, 0.13 * v); }, hurt: v => { tone(170, 0.24, 0.35 * v, 'sawtooth', 0.55); burst(400, 1, 0.14, 0.5 * v); }, die: v => tone(150, 0.45, 0.18 * v, 'sawtooth', 0.45),
   gate: v => { for (let i = 0; i < 4; i++) tone(170 + Math.random() * 90, 0.17, 0.09 * v, 'sawtooth', 1.35, i * 0.1); burst(420, 2, 0.45, 0.2 * v); }, thud: v => { burst(210, 0.7, 0.28, 0.7 * v, 'lowpass', 0.4); tone(70, 0.22, 0.4 * v, 'sine', 0.6); },
+  musket: v => { burst(1500, 0.5, 0.09, 1.1 * v); burst(260, 0.6, 0.4, 0.8 * v, 'lowpass', 0.35); tone(110, 0.16, 0.5 * v, 'sine', 0.4); }, cannon: v => { burst(180, 0.5, 0.9, 1.2 * v, 'lowpass', 0.3); burst(900, 0.5, 0.12, 0.7 * v); tone(62, 0.7, 0.8 * v, 'sine', 0.45); },
   coin: v => { tone(880, 0.1, 0.1 * v, 'triangle'); tone(1320, 0.18, 0.1 * v, 'triangle', 1, 0.06); }, no: v => tone(150, 0.16, 0.14 * v, 'square', 0.8), ui: v => tone(520, 0.05, 0.07 * v, 'triangle'),
+  growl: v => { burst(170, 1.2, 0.9, 0.8 * v, 'lowpass', 0.6); tone(74, 0.9, 0.35 * v, 'sawtooth', 0.7); },
+  groan: v => { tone(92, 1.5, 0.22 * v, 'sawtooth', 0.7); tone(139, 1.2, 0.12 * v, 'sawtooth', 0.6, 0.2); burst(260, 1, 1.2, 0.2 * v, 'lowpass', 0.6); },
+  scream: v => tone(620, 0.4, 0.13 * v, 'triangle', 1.25),
+  howl: v => { tone(330, 0.5, 0.16 * v, 'triangle', 1.7); tone(560, 1.5, 0.17 * v, 'triangle', 0.72, 0.42); tone(410, 1.3, 0.08 * v, 'triangle', 0.8, 0.9); },
   horn: v => { for (const [f, a] of [[98, 0], [147, 0.02], [196, 0.55], [98, 0.55]]) tone(f, 1.7, 0.18 * v, 'sawtooth', 1, a); }, done: v => [392, 494, 587, 784].forEach((f, i) => tone(f, 0.6, 0.12 * v, 'triangle', 1, i * 0.11)),
   age: v => [196, 294, 392, 494, 587, 784].forEach((f, i) => { tone(f, 1.9, 0.12 * v, 'triangle', 1, i * 0.16); tone(f / 2, 1.9, 0.08 * v, 'sawtooth', 1, i * 0.16); }), crash: v => { burst(300, 0.5, 1.2, 0.9 * v, 'lowpass', 0.25); tone(60, 0.7, 0.5 * v, 'sine', 0.5); },
 };

@@ -56,7 +56,7 @@ export function winter(G, q) {
   }
   /** How fast somebody loses warmth here, a second. */
   function bite(h, i, w = warmth(h)) {
-    if (w.warm || w.safe) return 0; const n = G.night > 0.45, s = on(), wet = h.y < -0.15 && !q.dry?.(h) && (s || (cave() && n)); const b = (n ? cave() ? 0.8 : s || q.lie?.() ? 0.5 : 0 : 0) + (s ? 1.1 : 0) + (wet ? 1.5 : 0); if (!b) return 0;
+    if (w.warm || w.safe || q.cosy?.(h)) return 0; const n = G.night > 0.45, s = on(), wet = h.y < -0.15 && !q.dry?.(h) && (s || (cave() && n)); const b = (n ? cave() ? 0.8 : s || q.lie?.() ? 0.5 : 0 : 0) + (s ? 1.1 : 0) + (wet ? 1.5 : 0); if (!b) return 0;
     return b * harsh() * (1 + 0.6 * clamp((w.d - 20) / 90, 0, 1)) * (1 - holds(i)) * (1 - (cave() ? q.stone().furs() : 0)) * (S.torch[i] > 0 && !wet ? 0.7 : 1);
   }
   function chill(dt) {

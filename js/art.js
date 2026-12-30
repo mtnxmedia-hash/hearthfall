@@ -12,9 +12,9 @@ const breathe = () => new Promise(r => setTimeout(r));
 export async function loadArt(say) {
   try {
     info = await (await fetch('assets/textures.json')).json();
-    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 7, step = () => say(++done / all);
+    const N = ART.touch ? 512 : 1024, L = info.length, alb = new Uint8Array(N * N * 4 * L), nor = new Uint8Array(N * N * 4 * L); let done = 0; const all = L * 2 + 8, step = () => say(++done / all);
     const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1, 0, 0, -1, 0, N); // image up is +v
-    const models = ['life', 'build', 'world', 'boats', 'powder', 'wild', 'caves', 'cattle', 'dungeon', 'family', 'mounts', 'winter', 'harbor'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
+    const models = ['life', 'build', 'world', 'boats', 'powder', 'wild', 'caves', 'cattle', 'dungeon', 'family', 'mounts', 'winter', 'harbor', 'sea'].map(async k => { const j = await (await fetch(`assets/models-${k}.json`)).json(); if (k === 'boats') Object.assign(late, j); else Object.assign(raw, j); step(); });
     const pics = info.flatMap((_, i) => [['c', alb], ['n', nor]].map(([s, to]) => pic(`assets/${String(i).padStart(2, '0')}_${s}.jpg`).then(im => ({ im, i, to }))));
     for (const p of pics) { const { im, i, to } = await p; g.drawImage(im, 0, 0, N, N); to.set(g.getImageData(0, 0, N, N).data, N * N * 4 * i); if (to === nor) heights(nor, N, info, i); step(); await breathe(); }
     const arr = (d, srgb) => { const t = new THREE.DataArrayTexture(d, N, N, L); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ART.touch ? 2 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
@@ -49,17 +49,20 @@ function solidMat({ sway, far, plain } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uAlb, uNor, uMet, uTime: windTime, uEye: eyeAt, uNear: nearU, uDep: depU, uRelief: plain ? { value: 0 } : reliefU, uFine: plain ? { value: 0 } : fineU });
-    s.vertexShader = 'attribute float aLay;flat varying float vLay;varying vec2 vT;uniform float uTime,uNear;uniform vec3 uEye;\n' + s.vertexShader.replace('#include <color_vertex>', COLOR + '\nvLay=aLay;vT=uv;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (sway || far ? SWAY('.0011') + (far ? FAR : '') + '\n#endif' : ''));
+    s.vertexShader = 'attribute float aLay;flat varying float vLay;varying vec2 vT;uniform float uTime,uNear;uniform vec3 uEye;\n' + s.vertexShader.replace('#include <color_vertex>', COLOR + '\nvLay=aLay;vT=uv;').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (sway || far ? SWAY(typeof sway === 'string' ? sway : '.0011') + (far ? FAR : '') + '\n#endif' : ''));
     s.fragmentShader = `flat varying float vLay;varying vec2 vT;uniform sampler2DArray uAlb,uNor;uniform float uMet[${info.length || 1}];vec3 aN;\n` + solidLights(s.fragmentShader).replace('void main() {', solidHead(info) + 'void main() {')
       .replace('#include <map_fragment>', 'vec3 tc=vec3(relief(vT,vLay),vLay);diffuseColor.rgb*=texture(uAlb,tc).rgb*gRel;aN=texture(uNor,tc).rgb;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness*aN.b;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metalness*uMet[int(vLay+.5)]*.92;')
       .replace('#include <normal_fragment_maps>', `{vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vT),s1=dFdy(vT);vec3 N=normal,a1=cross(q1,N),a0=cross(N,q0);vec3 T=a1*s0.x+a0*s1.x,B=a1*s0.y+a0*s1.y;float dt=max(dot(T,T),dot(B,B));float sc=dt==0.?0.:inversesqrt(dt);vec2 k=aN.xy*2.-1.;normal=normalize(T*sc*k.x+B*sc*k.y+N*sqrt(max(.05,1.-dot(k,k))));${solidTurn()}}`);
   };
-  m.customProgramCacheKey = () => `solid${sway ? 1 : 0}${far ? 1 : 0}`; return m;
+  m.customProgramCacheKey = () => `solid${sway || 0}${far ? 1 : 0}`; return m;
 }
 /** The same surface, dyed: sails and banners in a country's colour. */
 export const dyed = c => { const m = solidMat(); m.color.setHex(c); return m; };
 export const SOLID = solidMat(), SOLID_SWAY = solidMat({ sway: 1 }), SOLID_FAR = solidMat({ sway: 1, far: 1 }), SOLID_PLAIN = solidMat({ plain: 1 }); [SOLID, SOLID_SWAY, SOLID_FAR, SOLID_PLAIN].forEach(watch);
+/** Skin that bends as the animal swims. u: how far through the stroke, how wide, half its length. Whales beat up and down, fish side to side. */
+export function swimmer(u, side) { const m = solidMat(), base = m.onBeforeCompile; m.onBeforeCompile = s => { base(s); s.uniforms.uSwim = u; s.vertexShader = 'uniform vec4 uSwim;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nfloat sz=clamp((uSwim.z-position.z)/(2.*uSwim.z),0.,1.1);transformed.${side ? 'x' : 'y'}+=sin(uSwim.x-sz*3.)*uSwim.y*sz*sz;`); }; m.customProgramCacheKey = () => 'swim' + (side ? 1 : 0); return watch(m); }
+let KELP = null; export const kelpMat = () => KELP ||= watch(solidMat({ sway: '.03' }));
 /** Foes keep exactly the look players have learned to read. */
 export const plainly = root => { root.traverse(o => { if (o.material === SOLID) o.material = SOLID_PLAIN; }); return root; };
 export const layerNames = () => info.map(t => t.name);
